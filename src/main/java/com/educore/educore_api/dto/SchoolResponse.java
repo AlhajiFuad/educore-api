@@ -1,12 +1,16 @@
 package com.educore.educore_api.dto;
 
 import java.time.LocalDateTime;
-
+import com.educore.educore_api.enums.SchoolOnboardingStatus;
 import com.educore.educore_api.entity.School;
+import com.educore.educore_api.enums.SchoolOnboardingStatus;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
 public class SchoolResponse {
+
+    @Schema(description = "School onboarding status", example = "PENDING")
+    private SchoolOnboardingStatus onboardingStatus;
 
     @Schema(description = "Unique school identifier", example = "1")
     private Long id;
@@ -41,6 +45,7 @@ public class SchoolResponse {
         this.region = school.getRegion();
         this.town = school.getTown();
         this.createdAt = school.getCreatedAt();
+        this.onboardingStatus = school.getOnboardingStatus();
     }
 
     public Long getId() {
@@ -73,5 +78,9 @@ public class SchoolResponse {
 
     public LocalDateTime getCreatedAt() {
         return createdAt;
+    }
+
+    public SchoolOnboardingStatus getOnboardingStatus() {
+        return onboardingStatus;
     }
 }
