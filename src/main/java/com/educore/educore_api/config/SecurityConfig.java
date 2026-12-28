@@ -91,7 +91,28 @@ public class SecurityConfig {
                                                 .authenticated()
                                                 .requestMatchers(
                                                                 "/api/schools/*/teachers",
-                                                                "/api/schools/*/teachers/**")
+                                                                "/api/schools/*/teachers/**",
+                                                                "/api/schools/*/students",
+                                                                "/api/schools/*/students/**")
+                                                .authenticated()
+                                                .requestMatchers(
+                                                                "/api/schools/*/subjects",
+                                                                "/api/schools/*/subjects/**")
+                                                .authenticated()
+                                                .requestMatchers(
+                                                                "/api/schools/*/classes/*/timetable",
+                                                                "/api/schools/*/classes/*/timetable/**")
+                                                .authenticated()
+                                                .requestMatchers(
+                                                                "/api/schools/*/classes/*/attendance",
+                                                                "/api/schools/*/classes/*/attendance/**")
+                                                .authenticated()
+
+                                                .requestMatchers(
+                                                                "/api/schools/*/classes/*/assessments",
+                                                                "/api/schools/*/classes/*/assessments/**",
+                                                                "/api/schools/*/grading-bands",
+                                                                "/api/schools/*/grading-bands/**")
                                                 .authenticated()
                                                 .requestMatchers(
                                                                 "/api/onboarding/applications/**",
