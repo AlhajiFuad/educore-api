@@ -115,6 +115,39 @@ public class SecurityConfig {
                                                                 "/api/schools/*/grading-bands/**")
                                                 .authenticated()
                                                 .requestMatchers(
+                                                                "/api/schools/*/fee-structures",
+                                                                "/api/schools/*/fee-structures/**")
+                                                .authenticated()
+                                                .requestMatchers(
+                                                                "/api/schools/*/fee-assignments",
+                                                                "/api/schools/*/fee-assignments/**")
+                                                .authenticated()
+                                                .requestMatchers(
+                                                                "/api/schools/*/payments",
+                                                                "/api/schools/*/payments/**")
+                                                .authenticated()
+                                                .requestMatchers(
+                                                                "/api/schools/*/financial-reports",
+                                                                "/api/schools/*/financial-reports/**")
+                                                .authenticated()
+                                                .requestMatchers(
+                                                                "/api/schools/*/calendar",
+                                                                "/api/schools/*/calendar/**",
+                                                                "/api/schools/*/announcements",
+                                                                "/api/schools/*/announcements/**")
+                                                .authenticated()
+                                                .requestMatchers(
+                                                                "/api/schools/*/students/*/guardians",
+                                                                "/api/schools/*/students/*/guardians/**",
+                                                                "/api/schools/*/parent/**")
+                                                .authenticated()
+                                                .requestMatchers(
+                                                                "/api/schools/*/students/*/guardians",
+                                                                "/api/schools/*/students/*/guardians/**",
+                                                                "/api/schools/*/parent",
+                                                                "/api/schools/*/parent/**")
+                                                .authenticated()
+                                                .requestMatchers(
                                                                 "/api/onboarding/applications/**",
                                                                 "/api/schools/**")
                                                 .hasRole("PLATFORM_ADMIN")
