@@ -21,16 +21,19 @@ public class SchoolCommunicationService {
     private final SchoolMembershipRepository membershipRepository;
     private final SchoolCalendarEventRepository eventRepository;
     private final SchoolAnnouncementRepository announcementRepository;
+    private final NotificationService notificationService;
 
     public SchoolCommunicationService(
             SchoolRepository schoolRepository,
             SchoolMembershipRepository membershipRepository,
             SchoolCalendarEventRepository eventRepository,
-            SchoolAnnouncementRepository announcementRepository) {
+            SchoolAnnouncementRepository announcementRepository,
+            NotificationService notificationService) {
         this.schoolRepository = schoolRepository;
         this.membershipRepository = membershipRepository;
         this.eventRepository = eventRepository;
         this.announcementRepository = announcementRepository;
+        this.notificationService = notificationService;
     }
 
     // CALENDAR EVENTS
@@ -227,8 +230,19 @@ public class SchoolCommunicationService {
 
         announcement.setPublished(published);
 
-        return new AnnouncementResponse(
-                announcementRepository.save(announcement));
+        SchoolAnnouncement saved = announcementRepository.save(announcement);
+
+        if (published
+                && (saved.getPublishAt() == null
+                    || !saved.getPublishAt().isAfter(LocalDateTime.now()))) {
+            notificationService.notifySchoolStudentsAndParents(
+                schoolId,
+                NotificationType.ANNOUNCEMENT,
+                "New school announcement",
+                saved.getTitle());
+        }
+
+        return new AnnouncementResponse(saved);
     }
 
     @Transactional

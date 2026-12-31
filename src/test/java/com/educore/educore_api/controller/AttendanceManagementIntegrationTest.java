@@ -138,6 +138,41 @@ class AttendanceManagementIntegrationTest {
     }
 
     @Test
+    void updatingAttendanceToSameAlertStatusDoesNotCreateDuplicateNotification()
+            throws Exception {
+        String response = recordAttendance("PRESENT");
+
+        Long attendanceId = new tools.jackson.databind.ObjectMapper()
+                .readTree(response).get(0).get("id").asLong();
+
+        String body = """
+                {
+                    "status": "LATE"
+                }
+                """;
+
+        for (int i = 0; i < 2; i++) {
+            mockMvc.perform(put(attendanceUrl + "/" + attendanceId)
+                            .with(userJwt(adminUserId))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status").value("LATE"));
+        }
+
+        Integer count = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*)
+                FROM school_notifications
+                WHERE student_id = (
+                    SELECT student_id FROM student_enrollments WHERE id = ?
+                )
+                AND type = 'ATTENDANCE'
+                """, Integer.class, enrollmentId);
+
+        org.junit.jupiter.api.Assertions.assertEquals(1, count);
+    }
+
+    @Test
     void cannotRecordAttendanceTwiceForSameEnrollmentAndDate()
             throws Exception {
         recordAttendance("PRESENT");

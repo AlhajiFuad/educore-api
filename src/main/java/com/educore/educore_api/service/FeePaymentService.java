@@ -23,17 +23,20 @@ public class FeePaymentService {
     private final StudentFeeAssignmentRepository assignmentRepository;
     private final SchoolRepository schoolRepository;
     private final SchoolMembershipRepository membershipRepository;
+    private final NotificationService notificationService;
 
     public FeePaymentService(
             FeePaymentRepository paymentRepository,
             StudentFeeAssignmentRepository assignmentRepository,
             SchoolRepository schoolRepository,
-            SchoolMembershipRepository membershipRepository) {
+            SchoolMembershipRepository membershipRepository,
+            NotificationService notificationService) {
 
         this.paymentRepository = paymentRepository;
         this.assignmentRepository = assignmentRepository;
         this.schoolRepository = schoolRepository;
         this.membershipRepository = membershipRepository;
+        this.notificationService = notificationService;
     }
 
     @Transactional
@@ -96,7 +99,18 @@ public class FeePaymentService {
                 requesterId
         );
 
-        return new FeePaymentResponse(paymentRepository.save(payment));
+        FeePayment saved = paymentRepository.save(payment);
+        StudentProfile student = assignment.getEnrollment().getStudent();
+
+        notificationService.notifyStudentAndGuardians(
+            student,
+            NotificationType.FEE_PAYMENT,
+            "Fee payment received",
+            "A payment of GHS " + request.amount().toPlainString()
+                + " was received for " + student.getAdmissionNumber()
+                + ". Receipt: " + receiptNumber + ".");
+
+        return new FeePaymentResponse(saved);
     }
 
     @Transactional(readOnly = true)

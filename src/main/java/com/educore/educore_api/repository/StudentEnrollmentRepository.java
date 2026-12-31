@@ -20,4 +20,13 @@ public interface StudentEnrollmentRepository
 
         Optional<StudentEnrollment> findByIdAndSchoolClass_Id(
                         Long id, Long classId);
+
+        List<StudentEnrollment> findAllBySchoolClass_School_IdAndAcademicYear_Id(
+                Long schoolId, Long academicYearId);
+
+        List<StudentEnrollment>
+        findAllBySchoolClass_IdAndAcademicYear_IdAndStatusOrderByStudent_AdmissionNumberAsc(
+                Long classId,
+                Long academicYearId,
+                com.educore.educore_api.enums.EnrollmentStatus status);
 }

@@ -18,4 +18,7 @@ public interface StudentProfileRepository
     List<StudentProfile> findAllBySchool_IdOrderByAdmissionNumberAsc(Long schoolId);
 
     Optional<StudentProfile> findByIdAndSchool_Id(Long id, Long schoolId);
+    Optional<StudentProfile> findByMembership_User_IdAndSchool_Id(
+            Long userId, Long schoolId);
+
 }

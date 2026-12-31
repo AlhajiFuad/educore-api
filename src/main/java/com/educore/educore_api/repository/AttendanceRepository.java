@@ -21,6 +21,9 @@ public interface AttendanceRepository
     Optional<AttendanceRecord> findByIdAndStudentEnrollment_SchoolClass_IdAndStudentEnrollment_SchoolClass_School_Id(
             Long id, Long classId, Long schoolId);
 
+    List<AttendanceRecord> findAllByStudentEnrollment_SchoolClass_School_IdAndAttendanceDateBetween(
+            Long schoolId, LocalDate from, LocalDate to);
+
     List<AttendanceRecord> findAllByStudentEnrollment_Student_IdAndStudentEnrollment_SchoolClass_School_IdOrderByAttendanceDateDesc(
             Long studentId, Long schoolId);
 }

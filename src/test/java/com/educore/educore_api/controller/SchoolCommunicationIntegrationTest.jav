@@ -16,6 +16,8 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+
+import com.educore.educore_api.service.NotificationService;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
@@ -32,6 +34,9 @@ class SchoolCommunicationIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private NotificationService notificationService;
 
     private Long schoolId;
     private Long adminId;
@@ -318,6 +323,77 @@ class SchoolCommunicationIntegrationTest {
     }
 
     @Test
+    void scheduledAnnouncementNotifiesStudentOnceWhenPublicationTimeArrives()
+            throws Exception {
+        Long studentId = createStudentRecipient();
+
+        createAndPublishAnnouncement(
+                "Scheduled Notification Test",
+                "The scheduled announcement content.",
+                "2028-01-01T08:00:00",
+                "2029-12-31T23:59:59");
+
+        Long announcementId = jdbcTemplate.queryForObject("""
+                SELECT id FROM school_announcements
+                WHERE school_id = ? AND title = ?
+                """, Long.class, schoolId, "Scheduled Notification Test");
+
+        org.junit.jupiter.api.Assertions.assertEquals(
+                0, countAnnouncementNotifications(announcementId));
+
+        jdbcTemplate.update("""
+                UPDATE school_announcements
+                SET publish_at = CURRENT_TIMESTAMP - INTERVAL '1 hour'
+                WHERE id = ?
+                """, announcementId);
+
+        notificationService.dispatchDueAnnouncementNotifications();
+
+        org.junit.jupiter.api.Assertions.assertEquals(
+                1, countAnnouncementNotifications(announcementId));
+
+        Integer recipientCount = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*)
+                FROM school_notifications
+                WHERE school_id = ?
+                  AND recipient_membership_id = (
+                      SELECT membership_id FROM student_profiles WHERE id = ?
+                  )
+                  AND type = 'ANNOUNCEMENT'
+                  AND related_entity_id = ?
+                """, Integer.class, schoolId, studentId, announcementId);
+
+        org.junit.jupiter.api.Assertions.assertEquals(1, recipientCount);
+
+        notificationService.dispatchDueAnnouncementNotifications();
+
+        org.junit.jupiter.api.Assertions.assertEquals(
+                1, countAnnouncementNotifications(announcementId));
+    }
+
+    @Test
+    void expiredAnnouncementDoesNotGenerateNotifications()
+            throws Exception {
+        createStudentRecipient();
+
+        createAndPublishAnnouncement(
+                "Expired Notification Test",
+                "This expired announcement must not notify anyone.",
+                "2025-01-01T08:00:00",
+                "2025-12-31T23:59:59");
+
+        Long announcementId = jdbcTemplate.queryForObject("""
+                SELECT id FROM school_announcements
+                WHERE school_id = ? AND title = ?
+                """, Long.class, schoolId, "Expired Notification Test");
+
+        notificationService.dispatchDueAnnouncementNotifications();
+
+        org.junit.jupiter.api.Assertions.assertEquals(
+                0, countAnnouncementNotifications(announcementId));
+    }
+
+    @Test
     void announcementExpiryMustBeAfterPublicationDate()
             throws Exception {
 
@@ -391,6 +467,32 @@ class SchoolCommunicationIntegrationTest {
 
         mockMvc.perform(get(announcementsUrl()))
                 .andExpect(status().isUnauthorized());
+    }
+
+    private Long createStudentRecipient() {
+        String email = uniqueEmail("scheduled-student");
+        Long studentUserId = createUser("Scheduled Student", email);
+        Long membershipId = createMembership(
+                studentUserId, schoolId, "STUDENT", "ACTIVE");
+
+        return jdbcTemplate.queryForObject("""
+                INSERT INTO student_profiles (
+                    membership_id, school_id, admission_number
+                )
+                VALUES (?, ?, ?)
+                RETURNING id
+                """, Long.class, membershipId, schoolId,
+                "ADM-" + UUID.randomUUID());
+    }
+
+    private Integer countAnnouncementNotifications(Long announcementId) {
+        return jdbcTemplate.queryForObject("""
+                SELECT COUNT(*)
+                FROM school_notifications
+                WHERE school_id = ?
+                  AND type = 'ANNOUNCEMENT'
+                  AND related_entity_id = ?
+                """, Integer.class, schoolId, announcementId);
     }
 
     private void createAndPublishAnnouncement(

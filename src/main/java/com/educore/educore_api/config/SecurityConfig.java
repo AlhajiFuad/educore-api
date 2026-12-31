@@ -148,6 +148,21 @@ public class SecurityConfig {
                                                                 "/api/schools/*/parent/**")
                                                 .authenticated()
                                                 .requestMatchers(
+                                                                "/api/schools/*/notifications",
+                                                                "/api/schools/*/notifications/**")
+                                                .authenticated()
+                                                .requestMatchers(
+                                                                "/api/schools/*/classes/*/report-cards",
+                                                                "/api/schools/*/classes/*/report-cards/**")
+                                                .authenticated()
+                                                .requestMatchers(
+                                                                "/api/schools/*/student/progress")
+                                                .authenticated()
+                                                .requestMatchers(
+                                                                "/api/schools/*/analytics",
+                                                                "/api/schools/*/analytics/**")
+                                                .authenticated()
+                                                .requestMatchers(
                                                                 "/api/onboarding/applications/**",
                                                                 "/api/schools/**")
                                                 .hasRole("PLATFORM_ADMIN")

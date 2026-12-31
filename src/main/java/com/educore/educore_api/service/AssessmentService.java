@@ -27,6 +27,7 @@ public class AssessmentService {
     private final SchoolRepository schoolRepository;
     private final UserRepository userRepository;
     private final GradingBandRepository gradingBandRepository;
+    private final NotificationService notificationService;
 
     public AssessmentService(
             AssessmentRepository assessmentRepository,
@@ -37,7 +38,8 @@ public class AssessmentService {
             SchoolMembershipRepository membershipRepository,
             SchoolRepository schoolRepository,
             UserRepository userRepository,
-            GradingBandRepository gradingBandRepository) {
+            GradingBandRepository gradingBandRepository,
+            NotificationService notificationService) {
 
         this.assessmentRepository = assessmentRepository;
         this.scoreRepository = scoreRepository;
@@ -48,6 +50,7 @@ public class AssessmentService {
         this.schoolRepository = schoolRepository;
         this.userRepository = userRepository;
         this.gradingBandRepository = gradingBandRepository;
+        this.notificationService = notificationService;
     }
 
     @Transactional
@@ -180,8 +183,19 @@ public class AssessmentService {
                         recorder))
                 .toList();
 
-        return scoreRepository.saveAll(scores).stream()
-                .map(this::toScoreResponse).toList();
+        List<AssessmentScore> savedScores = scoreRepository.saveAll(scores);
+
+        for (AssessmentScore score : savedScores) {
+            StudentProfile student = score.getStudentEnrollment().getStudent();
+            notificationService.notifyStudentAndGuardians(
+                student,
+                NotificationType.ASSESSMENT_RESULT,
+                "Assessment result recorded",
+                score.getAssessment().getTitle() + " result recorded for "
+                    + student.getAdmissionNumber() + ".");
+        }
+
+        return savedScores.stream().map(this::toScoreResponse).toList();
     }
 
     @Transactional(readOnly = true)
@@ -219,7 +233,17 @@ public class AssessmentService {
         }
 
         score.setScore(request.score());
-        return toScoreResponse(scoreRepository.save(score));
+        AssessmentScore saved = scoreRepository.save(score);
+        StudentProfile student = saved.getStudentEnrollment().getStudent();
+
+        notificationService.notifyStudentAndGuardians(
+            student,
+            NotificationType.ASSESSMENT_RESULT,
+            "Assessment result updated",
+            saved.getAssessment().getTitle() + " result updated for "
+                + student.getAdmissionNumber() + ".");
+
+        return toScoreResponse(saved);
     }
 
     private Assessment findAssessment(Long id, Long classId) {

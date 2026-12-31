@@ -25,6 +25,7 @@ public class AttendanceService {
     private final SchoolRepository schoolRepository;
     private final SchoolClassRepository classRepository;
     private final UserRepository userRepository;
+    private final NotificationService notificationService;
 
     public AttendanceService(
             AttendanceRepository attendanceRepository,
@@ -32,13 +33,15 @@ public class AttendanceService {
             SchoolMembershipRepository membershipRepository,
             SchoolRepository schoolRepository,
             SchoolClassRepository classRepository,
-            UserRepository userRepository) {
+            UserRepository userRepository,
+            NotificationService notificationService) {
         this.attendanceRepository = attendanceRepository;
         this.enrollmentRepository = enrollmentRepository;
         this.membershipRepository = membershipRepository;
         this.schoolRepository = schoolRepository;
         this.classRepository = classRepository;
         this.userRepository = userRepository;
+        this.notificationService = notificationService;
     }
 
     @Transactional
@@ -100,10 +103,23 @@ public class AttendanceService {
             })
             .toList();
 
-        return attendanceRepository.saveAll(records)
-            .stream()
-            .map(AttendanceResponse::new)
-            .toList();
+        List<AttendanceRecord> saved = attendanceRepository.saveAll(records);
+
+        for (AttendanceRecord record : saved) {
+            if (record.getStatus() == AttendanceStatus.ABSENT
+                    || record.getStatus() == AttendanceStatus.LATE) {
+                StudentProfile student = record.getStudentEnrollment().getStudent();
+                notificationService.notifyStudentAndGuardians(
+                    student,
+                    NotificationType.ATTENDANCE,
+                    "Attendance alert",
+                    student.getAdmissionNumber() + " was marked "
+                        + record.getStatus().name().toLowerCase()
+                        + " on " + record.getAttendanceDate() + ".");
+            }
+        }
+
+        return saved.stream().map(AttendanceResponse::new).toList();
     }
 
     @Transactional(readOnly = true)
@@ -145,9 +161,25 @@ public class AttendanceService {
             .orElseThrow(() -> new ResponseStatusException(
                 HttpStatus.NOT_FOUND, "Attendance record not found."));
 
-        record.setStatus(request.status());
+        AttendanceStatus previousStatus = record.getStatus();
 
-        return new AttendanceResponse(attendanceRepository.save(record));
+        record.setStatus(request.status());
+        AttendanceRecord saved = attendanceRepository.save(record);
+
+        if (previousStatus != saved.getStatus()
+                && (saved.getStatus() == AttendanceStatus.ABSENT
+                    || saved.getStatus() == AttendanceStatus.LATE)) {
+            StudentProfile student = saved.getStudentEnrollment().getStudent();
+            notificationService.notifyStudentAndGuardians(
+                student,
+                NotificationType.ATTENDANCE,
+                "Attendance alert",
+                student.getAdmissionNumber() + " was marked "
+                    + saved.getStatus().name().toLowerCase()
+                    + " on " + saved.getAttendanceDate() + ".");
+        }
+
+        return new AttendanceResponse(saved);
     }
 
     private SchoolClass findClass(Long schoolId, Long classId) {

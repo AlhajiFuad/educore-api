@@ -24,6 +24,12 @@ public interface SchoolMembershipRepository
 
   List<SchoolMembership> findAllBySchool_Id(Long schoolId);
 
+  List<SchoolMembership> findAllBySchool_IdAndStatusAndRoleIn(
+      Long schoolId,
+      MembershipStatus status,
+      List<com.educore.educore_api.enums.SchoolRole> roles);
+
+
   boolean existsByUser_IdAndSchool_Id(Long userId, Long schoolId);
 
   Optional<SchoolMembership> findByIdAndSchool_Id(
