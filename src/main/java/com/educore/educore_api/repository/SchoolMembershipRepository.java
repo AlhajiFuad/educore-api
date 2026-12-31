@@ -1,6 +1,9 @@
 package com.educore.educore_api.repository;
 
 import java.util.List;
+
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import java.util.Optional;
 import com.educore.educore_api.enums.MembershipStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -23,6 +26,8 @@ public interface SchoolMembershipRepository
   List<SchoolMembership> findAllByUser_Id(Long userId);
 
   List<SchoolMembership> findAllBySchool_Id(Long schoolId);
+
+  Page<SchoolMembership> findAllBySchool_Id(Long schoolId, Pageable pageable);
 
   List<SchoolMembership> findAllBySchool_IdAndStatusAndRoleIn(
       Long schoolId,
@@ -60,4 +65,9 @@ public interface SchoolMembershipRepository
   List<SchoolMembership> findAllByUser_IdAndStatusOrderByCreatedAtDesc(
       Long userId,
       MembershipStatus status);
+
+  Page<SchoolMembership> findAllByUser_IdAndStatus(
+      Long userId,
+      MembershipStatus status,
+      Pageable pageable);
 }

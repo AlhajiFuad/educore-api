@@ -4,6 +4,10 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.*;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -203,6 +207,39 @@ public class ReportCardService {
     }
 
     @Transactional(readOnly = true)
+    public Page<ReportCardResponse> getClassReportCardsPage(
+            Long schoolId,
+            Long classId,
+            Long termId,
+            Long requesterId,
+            boolean platformAdmin,
+            int page,
+            int size) {
+
+        SchoolClass schoolClass = getSchoolClass(schoolId, classId);
+        authorizeClassAccess(schoolId, requesterId, platformAdmin, schoolClass);
+
+        termRepository.findByIdAndAcademicYear_Id(
+                termId, schoolClass.getAcademicYear().getId())
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Academic term not found."));
+
+        validatePage(page, size);
+
+        Pageable pageable = PageRequest.of(
+                page,
+                Math.min(size, 100),
+                Sort.by(Sort.Direction.ASC,
+                        "studentEnrollment.student.admissionNumber")
+                        .and(Sort.by(Sort.Direction.ASC, "id")));
+
+        return reportCardRepository
+                .findAllByStudentEnrollment_SchoolClass_IdAndAcademicTerm_Id(
+                        classId, termId, pageable)
+                .map(this::toResponse);
+    }
+
+    @Transactional(readOnly = true)
     public ReportCardResponse getClassReportCard(
             Long schoolId,
             Long classId,
@@ -309,6 +346,30 @@ public class ReportCardService {
     }
 
     @Transactional(readOnly = true)
+    public Page<ReportCardResponse> getParentStudentReportCardsPage(
+            Long schoolId,
+            Long studentId,
+            Long requesterId,
+            int page,
+            int size) {
+
+        getActiveSchool(schoolId);
+        requireParentStudentAccess(schoolId, studentId, requesterId);
+        validatePage(page, size);
+
+        Pageable pageable = PageRequest.of(
+                page,
+                Math.min(size, 100),
+                Sort.by(Sort.Direction.DESC, "academicTerm.startDate")
+                        .and(Sort.by(Sort.Direction.DESC, "id")));
+
+        return reportCardRepository
+                .findAllByStudentEnrollment_Student_IdAndSchool_IdAndStatus(
+                        studentId, schoolId, ReportCardStatus.PUBLISHED, pageable)
+                .map(this::toResponse);
+    }
+
+    @Transactional(readOnly = true)
     public ReportCardResponse getParentStudentReportCard(
             Long schoolId,
             Long studentId,
@@ -329,6 +390,14 @@ public class ReportCardService {
                         "Published report card not found."));
 
         return toResponse(reportCard);
+    }
+
+    private void validatePage(int page, int size) {
+        if (page < 0 || size < 1) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Page must be zero or greater and size must be positive.");
+        }
     }
 
     private ReportCardResponse toResponse(StudentReportCard reportCard) {

@@ -334,6 +334,72 @@ class FeePaymentManagementIntegrationTest {
                 .andExpect(status().isConflict());
     }
 
+
+    @Test
+    void paginatedPaymentViewsReturnCorrectMetadataAndFilters() throws Exception {
+        recordPayment("200.00").andExpect(status().isCreated());
+        recordPayment("300.00").andExpect(status().isCreated());
+
+        mockMvc.perform(get(paymentsUrl() + "/page")
+                .param("page", "0")
+                .param("size", "1")
+                .with(adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.totalPages").value(2))
+                .andExpect(jsonPath("$.size").value(1))
+                .andExpect(jsonPath("$.number").value(0));
+
+        mockMvc.perform(get(paymentsUrl() + "/assignments/" + assignmentId + "/page")
+                .param("page", "0")
+                .param("size", "10")
+                .with(adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(2))
+                .andExpect(jsonPath("$.totalElements").value(2));
+
+        mockMvc.perform(get(paymentsUrl() + "/students/" + studentId + "/page")
+                .param("page", "0")
+                .param("size", "10")
+                .with(adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(2))
+                .andExpect(jsonPath("$.totalElements").value(2));
+    }
+
+    @Test
+    void paginatedPaymentViewsEnforceMaximumPageSize() throws Exception {
+        mockMvc.perform(get(paymentsUrl() + "/page")
+                .param("page", "0")
+                .param("size", "500")
+                .with(adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.size").value(100));
+    }
+
+    @Test
+    void paginatedPaymentViewsRequireSchoolAuthorization() throws Exception {
+        String suffix = UUID.randomUUID().toString();
+        Long unrelatedUserId = createUser(
+                "Unrelated Payment User",
+                "unrelated-page-" + suffix + "@example.com");
+
+        JwtRequestPostProcessor unrelatedToken =
+                jwt().jwt(token -> token.claim("userId", unrelatedUserId));
+
+        mockMvc.perform(get(paymentsUrl() + "/page").with(unrelatedToken))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get(paymentsUrl() + "/assignments/" + assignmentId + "/page")
+                .with(unrelatedToken))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get(paymentsUrl() + "/students/" + studentId + "/page")
+                .with(unrelatedToken))
+                .andExpect(status().isForbidden());
+    }
+
     private org.springframework.test.web.servlet.ResultActions recordPayment(
             String amount) throws Exception {
 

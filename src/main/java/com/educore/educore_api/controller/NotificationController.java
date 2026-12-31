@@ -1,6 +1,9 @@
 package com.educore.educore_api.controller;
 
 import java.util.List;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
 import java.time.LocalDate;
 import org.springframework.format.annotation.DateTimeFormat;
 
@@ -29,6 +32,16 @@ public class NotificationController {
             @AuthenticationPrincipal Jwt jwt) {
         return ResponseEntity.ok(notificationService.getMyNotifications(
             schoolId, userId(jwt), unreadOnly));
+    }
+
+    @GetMapping("/page")
+    public ResponseEntity<Page<NotificationResponse>> getMinePage(
+            @PathVariable Long schoolId,
+            @RequestParam(defaultValue = "false") boolean unreadOnly,
+            @PageableDefault(size = 20) Pageable pageable,
+            @AuthenticationPrincipal Jwt jwt) {
+        return ResponseEntity.ok(notificationService.getMyNotificationsPage(
+                schoolId, userId(jwt), unreadOnly, pageable));
     }
 
     @GetMapping("/unread-count")

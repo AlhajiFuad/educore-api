@@ -3,6 +3,10 @@ package com.educore.educore_api.service;
 import java.util.List;
 import java.util.Locale;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -71,6 +75,42 @@ public class SubjectService {
 
         return subjectRepository.findAllBySchool_IdOrderByNameAsc(schoolId)
             .stream().map(SubjectResponse::new).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public Page<SubjectResponse> getSubjectsPage(
+            Long schoolId, Long requesterId, boolean platformAdmin,
+            Pageable pageable) {
+
+        getActiveSchool(schoolId);
+        authorize(schoolId, requesterId, platformAdmin);
+        Pageable safePage = PageRequest.of(
+            Math.max(0, pageable.getPageNumber()),
+            Math.min(Math.max(1, pageable.getPageSize()), 100),
+            Sort.by(Sort.Order.asc("name"), Sort.Order.asc("id")));
+
+        return subjectRepository.findAllBySchool_Id(schoolId, safePage)
+            .map(SubjectResponse::new);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<ClassSubjectResponse> getClassSubjectsPage(
+            Long schoolId, Long classId, Long requesterId,
+            boolean platformAdmin, Pageable pageable) {
+
+        getActiveSchool(schoolId);
+        authorize(schoolId, requesterId, platformAdmin);
+        classRepository.findByIdAndSchool_Id(classId, schoolId)
+            .orElseThrow(() -> new ResponseStatusException(
+                HttpStatus.NOT_FOUND, "Class not found in this school."));
+
+        Pageable safePage = PageRequest.of(
+            Math.max(0, pageable.getPageNumber()),
+            Math.min(Math.max(1, pageable.getPageSize()), 100),
+            Sort.by(Sort.Order.asc("subject.name"), Sort.Order.asc("id")));
+
+        return classSubjectRepository.findAllBySchoolClass_Id(classId, safePage)
+            .map(ClassSubjectResponse::new);
     }
 
     @Transactional(readOnly = true)

@@ -2,6 +2,10 @@ package com.educore.educore_api.service;
 
 import java.util.List;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -120,6 +124,67 @@ public class FeeStructureService {
                 classRepository.findByIdAndSchool_Id(classId, schoolId)
                     .orElseThrow().getAcademicYear().getId())
             .stream().map(FeeStructureResponse::new).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public Page<FeeStructureResponse> getAllPage(
+            Long schoolId,
+            Long requesterId,
+            boolean platformAdmin,
+            int page,
+            int size) {
+
+        getSchool(schoolId);
+        authorize(schoolId, requesterId, platformAdmin);
+        validatePage(page, size);
+
+        Pageable pageable = PageRequest.of(
+                page,
+                Math.min(size, 100),
+                Sort.by(Sort.Direction.DESC, "createdAt")
+                        .and(Sort.by(Sort.Direction.DESC, "id")));
+
+        return repository.findAllBySchool_Id(schoolId, pageable)
+                .map(FeeStructureResponse::new);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<FeeStructureResponse> getByClassPage(
+            Long schoolId,
+            Long classId,
+            Long requesterId,
+            boolean platformAdmin,
+            int page,
+            int size) {
+
+        getSchool(schoolId);
+        authorize(schoolId, requesterId, platformAdmin);
+        validatePage(page, size);
+
+        SchoolClass schoolClass = classRepository
+                .findByIdAndSchool_Id(classId, schoolId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Class not found in this school."));
+
+        Pageable pageable = PageRequest.of(
+                page,
+                Math.min(size, 100),
+                Sort.by(Sort.Direction.DESC, "createdAt")
+                        .and(Sort.by(Sort.Direction.DESC, "id")));
+
+        return repository
+                .findAllBySchoolClass_IdAndAcademicYear_Id(
+                        classId, schoolClass.getAcademicYear().getId(), pageable)
+                .map(FeeStructureResponse::new);
+    }
+
+    private void validatePage(int page, int size) {
+        if (page < 0 || size < 1) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Page must be zero or greater and size must be positive.");
+        }
     }
 
     @Transactional

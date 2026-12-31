@@ -2,6 +2,10 @@ package com.educore.educore_api.controller;
 
 import java.util.List;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -41,6 +45,22 @@ public class AssessmentController {
             @AuthenticationPrincipal Jwt jwt) {
         return ResponseEntity.ok(service.getAll(
             schoolId, classId, userId(jwt), isPlatformAdmin(jwt)));
+    }
+
+    @GetMapping("/page")
+    public ResponseEntity<Page<AssessmentResponse>> getAllPage(
+            @PathVariable Long schoolId,
+            @PathVariable Long classId,
+            @PageableDefault(
+                    size = 20,
+                    sort = "assessmentDate",
+                    direction = Sort.Direction.DESC)
+            Pageable pageable,
+            @AuthenticationPrincipal Jwt jwt) {
+
+        return ResponseEntity.ok(service.getAllPage(
+                schoolId, classId, userId(jwt), isPlatformAdmin(jwt),
+                pageable.getPageNumber(), pageable.getPageSize()));
     }
 
     @PutMapping("/{assessmentId}")
@@ -87,6 +107,23 @@ public class AssessmentController {
         return ResponseEntity.ok(service.getScores(
             schoolId, classId, assessmentId,
             userId(jwt), isPlatformAdmin(jwt)));
+    }
+
+    @GetMapping("/{assessmentId}/scores/page")
+    public ResponseEntity<Page<AssessmentScoreResponse>> getScoresPage(
+            @PathVariable Long schoolId,
+            @PathVariable Long classId,
+            @PathVariable Long assessmentId,
+            @PageableDefault(
+                    size = 20,
+                    sort = "studentEnrollment.student.admissionNumber")
+            Pageable pageable,
+            @AuthenticationPrincipal Jwt jwt) {
+
+        return ResponseEntity.ok(service.getScoresPage(
+                schoolId, classId, assessmentId, userId(jwt),
+                isPlatformAdmin(jwt),
+                pageable.getPageNumber(), pageable.getPageSize()));
     }
 
     @PutMapping("/{assessmentId}/scores/{scoreId}")

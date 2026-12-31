@@ -221,6 +221,58 @@ class NotificationIntegrationTest {
     }
 
     @Test
+    void paginatedNotificationsSupportUnreadFilteringAndPageMetadata()
+            throws Exception {
+        notificationService.notifyStudentAndGuardians(
+                getStudent(), NotificationType.ATTENDANCE,
+                "First alert", "First notification.");
+        notificationService.notifyStudentAndGuardians(
+                getStudent(), NotificationType.FEE_PAYMENT,
+                "Second alert", "Second notification.");
+
+        mockMvc.perform(get(baseUrl() + "/page")
+                .param("unreadOnly", "true")
+                .param("page", "0")
+                .param("size", "1")
+                .with(parentToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.totalPages").value(2))
+                .andExpect(jsonPath("$.size").value(1))
+                .andExpect(jsonPath("$.content[0].read").value(false));
+
+        Long notificationId = jdbcTemplate.queryForObject("""
+                SELECT id
+                FROM school_notifications
+                WHERE school_id = ?
+                  AND recipient_membership_id = (
+                      SELECT id FROM school_memberships
+                      WHERE user_id = ? AND school_id = ?
+                  )
+                ORDER BY created_at ASC
+                LIMIT 1
+                """, Long.class, schoolId, parentUserId, schoolId);
+
+        mockMvc.perform(patch(baseUrl() + "/" + notificationId + "/read")
+                .with(parentToken))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get(baseUrl() + "/page")
+                .param("unreadOnly", "true")
+                .with(parentToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content.length()").value(1));
+
+        mockMvc.perform(get(baseUrl() + "/page")
+                .param("unreadOnly", "false")
+                .with(unrelatedParentToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(0));
+    }
+
+    @Test
     void parentCannotReadAnotherUsersNotification() throws Exception {
         notificationService.notifyStudentAndGuardians(
                 getStudent(),

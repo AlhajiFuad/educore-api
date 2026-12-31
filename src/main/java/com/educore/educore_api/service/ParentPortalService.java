@@ -3,6 +3,10 @@ package com.educore.educore_api.service;
 import java.math.BigDecimal;
 import java.util.List;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -68,6 +72,27 @@ public class ParentPortalService {
     }
 
     @Transactional(readOnly = true)
+    public Page<StudentResponse> getLinkedStudentsPage(
+            Long schoolId, Long requesterId, int page, int size) {
+
+        getActiveSchool(schoolId);
+        SchoolMembership parent = getActiveParentMembership(
+                schoolId, requesterId);
+        validatePage(page, size);
+
+        Pageable pageable = PageRequest.of(
+                page,
+                Math.min(size, 100),
+                Sort.by(Sort.Direction.ASC, "createdAt")
+                        .and(Sort.by(Sort.Direction.ASC, "id")));
+
+        return guardianRepository
+                .findAllByParentMembership_IdAndSchool_IdAndCanAccessPortalTrue(
+                        parent.getId(), schoolId, pageable)
+                .map(guardian -> new StudentResponse(guardian.getStudent()));
+    }
+
+    @Transactional(readOnly = true)
     public ParentStudentResponse getLinkedStudent(
             Long schoolId, Long studentId, Long requesterId) {
 
@@ -124,6 +149,129 @@ public class ParentPortalService {
                                 .stream())
                 .map(this::toScoreResponse)
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public Page<AttendanceResponse> getStudentAttendancePage(
+            Long schoolId,
+            Long studentId,
+            Long requesterId,
+            int page,
+            int size) {
+
+        getActiveSchool(schoolId);
+        requireStudentAccess(schoolId, studentId, requesterId);
+        validatePage(page, size);
+
+        Pageable pageable = PageRequest.of(
+                page,
+                Math.min(size, 100),
+                Sort.by(Sort.Direction.DESC, "attendanceDate")
+                        .and(Sort.by(Sort.Direction.DESC, "id")));
+
+        return attendanceRepository
+                .findAllByStudentEnrollment_Student_IdAndStudentEnrollment_SchoolClass_School_Id(
+                        studentId, schoolId, pageable)
+                .map(AttendanceResponse::new);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<AssessmentScoreResponse> getStudentResultsPage(
+            Long schoolId,
+            Long studentId,
+            Long requesterId,
+            int page,
+            int size) {
+
+        getActiveSchool(schoolId);
+        requireStudentAccess(schoolId, studentId, requesterId);
+        validatePage(page, size);
+
+        Pageable pageable = PageRequest.of(
+                page,
+                Math.min(size, 100),
+                Sort.by(Sort.Direction.DESC, "assessment.assessmentDate")
+                        .and(Sort.by(Sort.Direction.DESC, "id")));
+
+        return scoreRepository
+                .findAllByStudentEnrollment_Student_IdAndStudentEnrollment_SchoolClass_School_Id(
+                        studentId, schoolId, pageable)
+                .map(this::toScoreResponse);
+    }
+
+    private void validatePage(int page, int size) {
+        if (page < 0 || size < 1) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Page must be zero or greater and size must be positive.");
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public Page<ParentFeeAssignmentSummaryResponse> getStudentFeesPage(
+            Long schoolId,
+            Long studentId,
+            Long requesterId,
+            int page,
+            int size) {
+
+        getActiveSchool(schoolId);
+        requireStudentAccess(schoolId, studentId, requesterId);
+        validatePage(page, size);
+
+        Pageable pageable = PageRequest.of(
+                page,
+                Math.min(size, 100),
+                Sort.by(Sort.Direction.DESC, "createdAt")
+                        .and(Sort.by(Sort.Direction.DESC, "id")));
+
+        return feeAssignmentRepository
+                .findAllByEnrollment_Student_IdAndEnrollment_Student_School_Id(
+                        studentId, schoolId, pageable)
+                .map(assignment -> {
+                    BigDecimal totalPaid =
+                            feePaymentRepository.sumCompletedPayments(
+                                    assignment.getId());
+
+                    return new ParentFeeAssignmentSummaryResponse(
+                            new StudentFeeAssignmentResponse(assignment),
+                            new FeeBalanceResponse(assignment, totalPaid));
+                });
+    }
+
+    @Transactional(readOnly = true)
+    public Page<FeePaymentResponse> getStudentFeePaymentsPage(
+            Long schoolId,
+            Long studentId,
+            Long assignmentId,
+            Long requesterId,
+            int page,
+            int size) {
+
+        getActiveSchool(schoolId);
+        requireStudentAccess(schoolId, studentId, requesterId);
+        validatePage(page, size);
+
+        StudentFeeAssignment assignment = feeAssignmentRepository
+                .findByIdAndEnrollment_Student_School_Id(
+                        assignmentId, schoolId)
+                .filter(item -> item.getEnrollment().getStudent()
+                        .getId().equals(studentId))
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Fee assignment not found for this student."));
+
+        Pageable pageable = PageRequest.of(
+                page,
+                Math.min(size, 100),
+                Sort.by(Sort.Direction.DESC, "paymentDate")
+                        .and(Sort.by(Sort.Direction.DESC, "createdAt"))
+                        .and(Sort.by(Sort.Direction.DESC, "id")));
+
+        return feePaymentRepository
+                .findAllByFeeAssignment_IdAndSchoolId(
+                        assignment.getId(), schoolId, pageable)
+                .map(FeePaymentResponse::new);
     }
 
     @Transactional(readOnly = true)

@@ -46,6 +46,20 @@ public class TimetableController {
                 schoolId, classId, userId(jwt), isPlatformAdmin(jwt)));
     }
 
+    @GetMapping("/page")
+    public ResponseEntity<org.springframework.data.domain.Page<TimetableEntryResponse>>
+            getAllPage(
+                    @PathVariable Long schoolId,
+                    @PathVariable Long classId,
+                    @RequestParam(defaultValue = "0") int page,
+                    @RequestParam(defaultValue = "20") int size,
+                    @AuthenticationPrincipal Jwt jwt) {
+
+        return ResponseEntity.ok(timetableService.getAllPage(
+                schoolId, classId, userId(jwt),
+                isPlatformAdmin(jwt), page, size));
+    }
+
     @PutMapping("/{entryId}")
     public ResponseEntity<TimetableEntryResponse> update(
             @PathVariable Long schoolId,

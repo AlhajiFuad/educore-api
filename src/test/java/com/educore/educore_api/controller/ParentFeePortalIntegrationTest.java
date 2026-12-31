@@ -187,6 +187,114 @@ class ParentFeePortalIntegrationTest {
                 feeStructureId);
     }
 
+
+    @Test
+    void administratorCanRetrievePaginatedStudentGuardians() throws Exception {
+        String suffix = UUID.randomUUID().toString();
+
+        Long secondParentId = createUser(
+                "Second Parent " + suffix,
+                "second-parent-" + suffix + "@example.com");
+
+        Long secondParentMembershipId = jdbcTemplate.queryForObject("""
+                INSERT INTO school_memberships (user_id, school_id, role, status)
+                VALUES (?, ?, 'PARENT', 'ACTIVE')
+                RETURNING id
+                """,
+                Long.class,
+                secondParentId,
+                schoolId);
+
+        jdbcTemplate.update("""
+                INSERT INTO student_guardians (
+                    school_id, student_id, parent_membership_id,
+                    relationship, is_primary_contact,
+                    is_emergency_contact, can_access_portal
+                )
+                VALUES (?, ?, ?, 'FATHER', FALSE, TRUE, TRUE)
+                """,
+                schoolId,
+                studentId,
+                secondParentMembershipId);
+
+        mockMvc.perform(get("/api/schools/" + schoolId
+                        + "/students/" + studentId + "/guardians/page")
+                        .param("page", "0")
+                        .param("size", "1")
+                        .with(adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.totalPages").value(2))
+                .andExpect(jsonPath("$.number").value(0))
+                .andExpect(jsonPath("$.size").value(1));
+    }
+
+    @Test
+    void parentCannotRetrievePaginatedGuardianList() throws Exception {
+        mockMvc.perform(get("/api/schools/" + schoolId
+                        + "/students/" + studentId + "/guardians/page")
+                        .with(parentToken))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void guardianPaginationCapsPageSizeAtOneHundred() throws Exception {
+        mockMvc.perform(get("/api/schools/" + schoolId
+                        + "/students/" + studentId + "/guardians/page")
+                        .param("page", "0")
+                        .param("size", "500")
+                        .with(adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.size").value(100));
+    }
+
+    @Test
+    void parentCanRetrievePaginatedAttendanceForLinkedStudent() throws Exception {
+
+        mockMvc.perform(get(baseUrl() + "/parent/students/" + studentId
+                        + "/attendance/page")
+                        .param("page", "0")
+                        .param("size", "10")
+                        .with(parentToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content").isArray())
+                .andExpect(jsonPath("$.totalElements").value(0))
+                .andExpect(jsonPath("$.size").value(10));
+    }
+
+    @Test
+    void parentCanRetrievePaginatedResultsForLinkedStudent() throws Exception {
+
+        mockMvc.perform(get(baseUrl() + "/parent/students/" + studentId
+                        + "/results/page")
+                        .param("page", "0")
+                        .param("size", "10")
+                        .with(parentToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content").isArray())
+                .andExpect(jsonPath("$.totalElements").value(0))
+                .andExpect(jsonPath("$.size").value(10));
+    }
+
+    @Test
+    void parentCannotRetrieveAttendanceForUnlinkedStudent() throws Exception {
+
+        mockMvc.perform(get(baseUrl() + "/parent/students/" + unrelatedStudentId
+                        + "/attendance/page")
+                        .with(parentToken))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void parentCannotRetrieveResultsForUnlinkedStudent() throws Exception {
+
+        mockMvc.perform(get(baseUrl() + "/parent/students/" + unrelatedStudentId
+                        + "/results/page")
+                        .with(parentToken))
+                .andExpect(status().isForbidden());
+    }
+
     @Test
     void parentCanViewLinkedStudentFeesAndPaymentHistory() throws Exception {
         recordPayment("500.00");
@@ -251,6 +359,78 @@ class ParentFeePortalIntegrationTest {
         org.junit.jupiter.api.Assertions.assertTrue(
                 foundVoidedPayment,
                 "Voided payment should remain visible in payment history.");
+    }
+
+    @Test
+    void parentCanRetrievePaginatedFeeAssignmentsWithoutNestedPayments()
+            throws Exception {
+
+        recordPayment("500.00");
+        recordPayment("100.00");
+
+        mockMvc.perform(get(baseUrl() + "/parent/students/" + studentId
+                        + "/fees/page")
+                        .param("page", "0")
+                        .param("size", "1")
+                        .with(parentToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].assignment.feeName")
+                        .value("Tuition Fee"))
+                .andExpect(jsonPath("$.content[0].balance.totalPaid")
+                        .value(600.00))
+                .andExpect(jsonPath("$.content[0].payments").doesNotExist())
+                .andExpect(jsonPath("$.totalElements").value(1));
+    }
+
+    @Test
+    void parentCanRetrievePaginatedPaymentsForLinkedStudentFeeAssignment()
+            throws Exception {
+
+        recordPayment("500.00");
+        recordPayment("100.00");
+
+        mockMvc.perform(get(baseUrl() + "/parent/students/" + studentId
+                        + "/fees/" + assignmentId + "/payments/page")
+                        .param("page", "0")
+                        .param("size", "1")
+                        .with(parentToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].assignmentId")
+                        .value(assignmentId))
+                .andExpect(jsonPath("$.totalElements").value(2));
+    }
+
+    @Test
+    void parentCannotRetrievePaginatedFeesForUnlinkedStudent()
+            throws Exception {
+
+        mockMvc.perform(get(baseUrl() + "/parent/students/"
+                        + unrelatedStudentId + "/fees/page")
+                        .with(parentToken))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void parentCannotRetrievePaymentsForUnlinkedStudent()
+            throws Exception {
+
+        mockMvc.perform(get(baseUrl() + "/parent/students/"
+                        + unrelatedStudentId + "/fees/" + assignmentId
+                        + "/payments/page")
+                        .with(parentToken))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void parentCannotRetrieveFeeAssignmentBelongingToAnotherStudent()
+            throws Exception {
+
+        mockMvc.perform(get(baseUrl() + "/parent/students/" + studentId
+                        + "/fees/999999/payments/page")
+                        .with(parentToken))
+                .andExpect(status().isNotFound());
     }
 
     @Test

@@ -5,6 +5,10 @@ package com.educore.educore_api.service;
 import java.time.LocalTime;
 import java.util.List;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -76,6 +80,35 @@ public class TimetableService {
         return timetableRepository
             .findAllBySchoolClass_IdOrderByDayOfWeekAscStartTimeAsc(classId)
             .stream().map(TimetableEntryResponse::new).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public Page<TimetableEntryResponse> getAllPage(
+            Long schoolId,
+            Long classId,
+            Long requesterId,
+            boolean platformAdmin,
+            int page,
+            int size) {
+
+        getAuthorizedClass(schoolId, classId, requesterId, platformAdmin);
+
+        if (page < 0 || size < 1) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Page must be zero or greater and size must be positive.");
+        }
+
+        Pageable pageable = PageRequest.of(
+                page,
+                Math.min(size, 100),
+                Sort.by(Sort.Direction.ASC, "dayOfWeek")
+                        .and(Sort.by(Sort.Direction.ASC, "startTime"))
+                        .and(Sort.by(Sort.Direction.ASC, "id")));
+
+        return timetableRepository
+                .findAllBySchoolClass_Id(classId, pageable)
+                .map(TimetableEntryResponse::new);
     }
 
     @Transactional

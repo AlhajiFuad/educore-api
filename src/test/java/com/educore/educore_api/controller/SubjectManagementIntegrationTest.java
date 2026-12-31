@@ -268,6 +268,50 @@ class SubjectManagementIntegrationTest {
                 .andExpect(status().isNotFound());
     }
 
+
+    @Test
+    void paginatedSubjectsReturnSortedPagesAndMetadata() throws Exception {
+        createSubject("ZOO", "Zoology");
+        createSubject("BIO", "Biology");
+        createSubject("CHEM", "Chemistry");
+
+        mockMvc.perform(get(subjectsUrl() + "/page")
+                .with(userJwt(adminId))
+                .param("page", "0").param("size", "2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(2))
+                .andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.totalPages").value(2))
+                .andExpect(jsonPath("$.number").value(0))
+                .andExpect(jsonPath("$.content[0].code").value("BIO"));
+    }
+
+    @Test
+    void paginatedClassSubjectsReturnPageMetadata() throws Exception {
+        Long biologyId = createSubject("BIO", "Biology");
+        Long chemistryId = createSubject("CHEM", "Chemistry");
+        Long englishId = createSubject("ENG", "English");
+
+        for (Long subjectId : java.util.List.of(
+                biologyId, chemistryId, englishId)) {
+            mockMvc.perform(post(classSubjectsUrl())
+                    .with(userJwt(adminId))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                            { "subjectId": %d }
+                            """.formatted(subjectId)))
+                    .andExpect(status().isCreated());
+        }
+
+        mockMvc.perform(get(classSubjectsUrl() + "/page")
+                .with(userJwt(adminId))
+                .param("page", "0").param("size", "2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(2))
+                .andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.totalPages").value(2));
+    }
+
     private Long createSubject(String code, String name) throws Exception {
         String response = mockMvc.perform(post(subjectsUrl())
                 .with(userJwt(adminId))

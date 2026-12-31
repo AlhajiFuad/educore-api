@@ -1,6 +1,10 @@
 package com.educore.educore_api.service;
 
 import java.util.List;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
@@ -60,6 +64,27 @@ public class NotificationService {
                     schoolId, membership.getId());
 
         return notifications.stream().map(NotificationResponse::new).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public Page<NotificationResponse> getMyNotificationsPage(
+            Long schoolId, Long userId, boolean unreadOnly, Pageable pageable) {
+        SchoolMembership membership = getActiveMembership(schoolId, userId);
+
+        Pageable safePageable = PageRequest.of(
+                pageable.getPageNumber(),
+                Math.min(pageable.getPageSize(), 100),
+                Sort.by(Sort.Direction.DESC, "createdAt"));
+
+        Page<SchoolNotification> notifications = unreadOnly
+                ? notificationRepository
+                    .findAllBySchool_IdAndRecipientMembership_IdAndReadFalse(
+                        schoolId, membership.getId(), safePageable)
+                : notificationRepository
+                    .findAllBySchool_IdAndRecipientMembership_Id(
+                        schoolId, membership.getId(), safePageable);
+
+        return notifications.map(NotificationResponse::new);
     }
 
     @Transactional(readOnly = true)

@@ -2,6 +2,9 @@ package com.educore.educore_api.controller;
 
 import java.util.List;
 
+import org.springframework.data.domain.Page;
+import org.springframework.web.bind.annotation.RequestParam;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -34,6 +37,18 @@ public class StudentGuardianController {
                 guardianService.addGuardian(
                         schoolId, studentId, userId(jwt),
                         isPlatformAdmin(jwt), request));
+    }
+
+    @GetMapping("/page")
+    public ResponseEntity<Page<StudentGuardianResponse>> getGuardiansPage(
+            @PathVariable Long schoolId,
+            @PathVariable Long studentId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @AuthenticationPrincipal Jwt jwt) {
+
+        return ResponseEntity.ok(guardianService.getGuardiansPage(
+                schoolId, studentId, userId(jwt), isPlatformAdmin(jwt), page, size));
     }
 
     @GetMapping

@@ -3,6 +3,9 @@ package com.educore.educore_api.controller;
 
 import java.util.List;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -46,6 +49,25 @@ public class StudentFeeAssignmentController {
 
         return service.getAll(
                 schoolId, userId(jwt), isPlatformAdmin(jwt));
+    }
+
+    @GetMapping("/page")
+    public Page<StudentFeeAssignmentResponse> getAllPage(
+            @PathVariable Long schoolId,
+            @PageableDefault(size = 20) Pageable pageable,
+            @AuthenticationPrincipal Jwt jwt) {
+        return service.getAllPage(
+                schoolId, userId(jwt), isPlatformAdmin(jwt), pageable);
+    }
+
+    @GetMapping("/students/{studentId}/page")
+    public Page<StudentFeeAssignmentResponse> getByStudentPage(
+            @PathVariable Long schoolId,
+            @PathVariable Long studentId,
+            @PageableDefault(size = 20) Pageable pageable,
+            @AuthenticationPrincipal Jwt jwt) {
+        return service.getByStudentPage(
+                schoolId, studentId, userId(jwt), isPlatformAdmin(jwt), pageable);
     }
 
     @GetMapping("/students/{studentId}")

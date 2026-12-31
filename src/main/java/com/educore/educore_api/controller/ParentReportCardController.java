@@ -32,6 +32,20 @@ public class ParentReportCardController {
                         schoolId, studentId, userId(jwt)));
     }
 
+    @GetMapping("/page")
+    public ResponseEntity<org.springframework.data.domain.Page<ReportCardResponse>>
+            getReportsPage(
+                    @PathVariable Long schoolId,
+                    @PathVariable Long studentId,
+                    @RequestParam(defaultValue = "0") int page,
+                    @RequestParam(defaultValue = "20") int size,
+                    @AuthenticationPrincipal Jwt jwt) {
+
+        return ResponseEntity.ok(
+                reportCardService.getParentStudentReportCardsPage(
+                        schoolId, studentId, userId(jwt), page, size));
+    }
+
     @GetMapping("/{reportCardId}")
     public ResponseEntity<ReportCardResponse> getReport(
             @PathVariable Long schoolId,

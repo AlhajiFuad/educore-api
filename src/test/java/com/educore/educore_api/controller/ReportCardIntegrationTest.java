@@ -239,6 +239,36 @@ class ReportCardIntegrationTest {
                 .andExpect(jsonPath("$[0].teacherRemark")
                         .value("A very good performance."));
 
+        mockMvc.perform(get(reportCardsUrl() + "/page")
+                .with(userJwt(adminId))
+                .param("termId", termId.toString())
+                .param("page", "0")
+                .param("size", "10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(reportCardId));
+
+        mockMvc.perform(get(parentReportCardsUrl() + "/page")
+                .with(userJwt(parentId))
+                .param("page", "0")
+                .param("size", "10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(reportCardId));
+
+        mockMvc.perform(get(reportCardsUrl() + "/page")
+                .with(userJwt(adminId))
+                .param("termId", termId.toString())
+                .param("page", "-1"))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(get(parentReportCardsUrl() + "/page")
+                .with(userJwt(parentId))
+                .param("size", "0"))
+                .andExpect(status().isBadRequest());
+
         // Change the underlying assessment score after publication.
         mockMvc.perform(put(
                 assessmentsUrl() + "/" + assessmentId + "/scores/" + scoreId)

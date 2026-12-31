@@ -3,6 +3,8 @@ package com.educore.educore_api.repository;
 import java.util.List;
 import java.util.Optional;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import com.educore.educore_api.entity.StudentEnrollment;
@@ -15,6 +17,9 @@ public interface StudentEnrollmentRepository
                         Long studentId, Long academicYearId, EnrollmentStatus status);
 
         List<StudentEnrollment> findAllByStudent_IdOrderByEnrolledAtDesc(Long studentId);
+
+        Page<StudentEnrollment> findAllByStudent_IdAndStudent_School_Id(
+                Long studentId, Long schoolId, Pageable pageable);
 
         Optional<StudentEnrollment> findByIdAndStudent_Id(Long id, Long studentId);
 

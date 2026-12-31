@@ -213,6 +213,49 @@ class AttendanceManagementIntegrationTest {
                 .andExpect(status().isForbidden());
     }
 
+
+    @Test
+    void paginatedAttendanceReturnsMetadataAndEnforcesMaximumPageSize()
+            throws Exception {
+
+        recordAttendance("PRESENT");
+
+        mockMvc.perform(get(attendanceUrl + "/page")
+                .param("date", attendanceDate.toString())
+                .param("page", "0")
+                .param("size", "1")
+                .with(userJwt(adminUserId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.totalPages").value(1))
+                .andExpect(jsonPath("$.size").value(1))
+                .andExpect(jsonPath("$.content[0].status").value("PRESENT"));
+
+        mockMvc.perform(get(attendanceUrl + "/page")
+                .param("date", attendanceDate.toString())
+                .param("page", "0")
+                .param("size", "500")
+                .with(userJwt(adminUserId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.size").value(100));
+    }
+
+    @Test
+    void paginatedAttendanceRequiresClassAuthorization()
+            throws Exception {
+
+        String suffix = UUID.randomUUID().toString();
+        Long outsiderId = createUser(
+                "Outsider " + suffix,
+                "outsider-" + suffix + "@example.com");
+
+        mockMvc.perform(get(attendanceUrl + "/page")
+                .param("date", attendanceDate.toString())
+                .with(userJwt(outsiderId)))
+                .andExpect(status().isForbidden());
+    }
+
     private String recordAttendance(String status) throws Exception {
         String requestBody = """
                 {

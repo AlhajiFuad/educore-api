@@ -1,6 +1,10 @@
 package com.educore.educore_api.service;
 
 import java.util.List;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -86,6 +90,21 @@ public class StudentService {
 
         return studentRepository.findAllBySchool_IdOrderByAdmissionNumberAsc(schoolId)
                 .stream().map(StudentResponse::new).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public Page<StudentResponse> getStudentsPage(
+            Long schoolId, Long requesterId, boolean platformAdmin, Pageable pageable) {
+        getActiveSchool(schoolId);
+        authorize(schoolId, requesterId, platformAdmin);
+
+        Pageable safePageable = PageRequest.of(
+                pageable.getPageNumber(),
+                Math.min(pageable.getPageSize(), 100),
+                Sort.by(Sort.Direction.ASC, "admissionNumber"));
+
+        return studentRepository.findAllBySchool_Id(schoolId, safePageable)
+                .map(StudentResponse::new);
     }
 
     @Transactional(readOnly = true)
@@ -177,6 +196,37 @@ public class StudentService {
 
         return enrollmentRepository.findAllByStudent_IdOrderByEnrolledAtDesc(studentId)
                 .stream().map(StudentEnrollmentResponse::new).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public Page<StudentEnrollmentResponse> getEnrollmentsPage(
+            Long schoolId,
+            Long studentId,
+            Long requesterId,
+            boolean platformAdmin,
+            int page,
+            int size) {
+
+        getActiveSchool(schoolId);
+        authorize(schoolId, requesterId, platformAdmin);
+        findStudent(studentId, schoolId);
+
+        if (page < 0 || size < 1) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Page must be zero or greater and size must be positive.");
+        }
+
+        Pageable pageable = PageRequest.of(
+                page,
+                Math.min(size, 100),
+                Sort.by(Sort.Direction.DESC, "enrolledAt")
+                        .and(Sort.by(Sort.Direction.DESC, "id")));
+
+        return enrollmentRepository
+                .findAllByStudent_IdAndStudent_School_Id(
+                        studentId, schoolId, pageable)
+                .map(StudentEnrollmentResponse::new);
     }
 
     @Transactional

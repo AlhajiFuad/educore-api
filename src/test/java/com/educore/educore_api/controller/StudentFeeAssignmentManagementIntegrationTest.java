@@ -272,6 +272,74 @@ class StudentFeeAssignmentManagementIntegrationTest {
                 .andExpect(jsonPath("$[0].feeName").value("Tuition Fee"));
     }
 
+
+    @Test
+    void paginatedFeeAssignmentsReturnCorrectMetadataAndStudentResults() throws Exception {
+        mockMvc.perform(post(baseUrl())
+                .with(adminToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(request(
+                        enrollmentId, feeStructureId, "NONE", "0.00", false, null)))
+                .andExpect(status().isCreated());
+
+        Long secondFeeId = createFeeStructure(
+                classId, academicYearId, "Activity Fee", "OTHER", "250.00");
+
+        mockMvc.perform(post(baseUrl())
+                .with(adminToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(request(
+                        enrollmentId, secondFeeId, "NONE", "0.00", false, null)))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(get(baseUrl() + "/page")
+                .param("page", "0")
+                .param("size", "1")
+                .with(adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.totalPages").value(2))
+                .andExpect(jsonPath("$.size").value(1))
+                .andExpect(jsonPath("$.number").value(0));
+
+        mockMvc.perform(get(baseUrl() + "/students/" + studentId + "/page")
+                .param("page", "0")
+                .param("size", "10")
+                .with(adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(2))
+                .andExpect(jsonPath("$.totalElements").value(2));
+    }
+
+    @Test
+    void paginatedFeeAssignmentsEnforceMaximumPageSize() throws Exception {
+        mockMvc.perform(get(baseUrl() + "/page")
+                .param("page", "0")
+                .param("size", "500")
+                .with(adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.size").value(100));
+    }
+
+    @Test
+    void paginatedFeeAssignmentsRequireSchoolAuthorization() throws Exception {
+        String suffix = UUID.randomUUID().toString();
+        Long unrelatedUserId = createUser(
+                "Unrelated Assignment User",
+                "unrelated-assignment-page-" + suffix + "@example.com");
+
+        JwtRequestPostProcessor unrelatedToken =
+                jwt().jwt(token -> token.claim("userId", unrelatedUserId));
+
+        mockMvc.perform(get(baseUrl() + "/page").with(unrelatedToken))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get(baseUrl() + "/students/" + studentId + "/page")
+                .with(unrelatedToken))
+                .andExpect(status().isForbidden());
+    }
+
     private Long createUser(String name, String email) {
         return jdbcTemplate.queryForObject("""
                 INSERT INTO users (full_name, email, password_hash, enabled)

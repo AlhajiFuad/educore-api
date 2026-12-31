@@ -1,6 +1,9 @@
 package com.educore.educore_api.controller;
 
 import java.util.List;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -39,6 +42,15 @@ public class StudentController {
             @AuthenticationPrincipal Jwt jwt) {
         return ResponseEntity.ok(studentService.getStudents(
                 schoolId, getUserId(jwt), isPlatformAdmin(jwt)));
+    }
+
+    @GetMapping("/page")
+    public ResponseEntity<Page<StudentResponse>> getStudentsPage(
+            @PathVariable Long schoolId,
+            @PageableDefault(size = 20) Pageable pageable,
+            @AuthenticationPrincipal Jwt jwt) {
+        return ResponseEntity.ok(studentService.getStudentsPage(
+                schoolId, getUserId(jwt), isPlatformAdmin(jwt), pageable));
     }
 
     @GetMapping("/{studentId}")
@@ -89,6 +101,21 @@ public class StudentController {
             @AuthenticationPrincipal Jwt jwt) {
         return ResponseEntity.ok(studentService.getEnrollments(
                 schoolId, studentId, getUserId(jwt), isPlatformAdmin(jwt)));
+    }
+
+    @GetMapping("/{studentId}/enrollments/page")
+    public ResponseEntity<Page<StudentEnrollmentResponse>> getEnrollmentsPage(
+            @PathVariable Long schoolId,
+            @PathVariable Long studentId,
+            @org.springframework.web.bind.annotation.RequestParam(
+                    defaultValue = "0") int page,
+            @org.springframework.web.bind.annotation.RequestParam(
+                    defaultValue = "20") int size,
+            @AuthenticationPrincipal Jwt jwt) {
+
+        return ResponseEntity.ok(studentService.getEnrollmentsPage(
+                schoolId, studentId, getUserId(jwt),
+                isPlatformAdmin(jwt), page, size));
     }
 
     @PatchMapping("/{studentId}/enrollments/{enrollmentId}/status")

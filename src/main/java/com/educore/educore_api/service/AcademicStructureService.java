@@ -3,6 +3,10 @@ package com.educore.educore_api.service;
 import java.time.LocalDate;
 import java.util.List;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -65,6 +69,21 @@ public class AcademicStructureService {
 
         return yearRepository.findAllBySchool_IdOrderByStartDateDesc(schoolId)
                 .stream().map(AcademicYearResponse::new).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public Page<AcademicYearResponse> getYearsPage(
+            Long schoolId, Long userId, boolean platformAdmin,
+            Pageable pageable) {
+
+        authorize(schoolId, userId, platformAdmin);
+        Pageable safePage = PageRequest.of(
+                Math.max(0, pageable.getPageNumber()),
+                Math.min(Math.max(1, pageable.getPageSize()), 100),
+                Sort.by(Sort.Order.desc("startDate"), Sort.Order.desc("id")));
+
+        return yearRepository.findAllBySchool_Id(schoolId, safePage)
+                .map(AcademicYearResponse::new);
     }
 
     @Transactional
@@ -152,6 +171,22 @@ public class AcademicStructureService {
                 .stream().map(AcademicTermResponse::new).toList();
     }
 
+    @Transactional(readOnly = true)
+    public Page<AcademicTermResponse> getTermsPage(
+            Long schoolId, Long yearId, Long userId,
+            boolean platformAdmin, Pageable pageable) {
+
+        authorize(schoolId, userId, platformAdmin);
+        getYear(schoolId, yearId);
+        Pageable safePage = PageRequest.of(
+                Math.max(0, pageable.getPageNumber()),
+                Math.min(Math.max(1, pageable.getPageSize()), 100),
+                Sort.by(Sort.Order.asc("startDate"), Sort.Order.asc("id")));
+
+        return termRepository.findAllByAcademicYear_Id(yearId, safePage)
+                .map(AcademicTermResponse::new);
+    }
+
     @Transactional
     public AcademicTermResponse updateTerm(
             Long schoolId, Long yearId, Long termId,
@@ -218,6 +253,22 @@ public class AcademicStructureService {
 
         return classRepository.findAllBySchool_IdOrderByLevelAscNameAsc(schoolId)
                 .stream().map(SchoolClassResponse::new).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public Page<SchoolClassResponse> getClassesPage(
+            Long schoolId, Long userId, boolean platformAdmin,
+            Pageable pageable) {
+
+        authorize(schoolId, userId, platformAdmin);
+        Pageable safePage = PageRequest.of(
+            Math.max(0, pageable.getPageNumber()),
+            Math.min(Math.max(1, pageable.getPageSize()), 100),
+            Sort.by(Sort.Order.asc("level"), Sort.Order.asc("name"),
+                    Sort.Order.asc("id")));
+
+        return classRepository.findAllBySchool_Id(schoolId, safePage)
+            .map(SchoolClassResponse::new);
     }
 
     @Transactional

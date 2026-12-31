@@ -167,6 +167,46 @@ class TimetableManagementIntegrationTest {
     }
 
     @Test
+    void administratorCanRetrievePaginatedTimetableEntries()
+            throws Exception {
+
+        mockMvc.perform(post(timetableUrl())
+                .with(userJwt(adminId))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(entryBody(
+                        classSubjectId, teacherProfileId,
+                        "TUESDAY", "09:00:00", "10:00:00", "Room 2")))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(post(timetableUrl())
+                .with(userJwt(adminId))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(entryBody(
+                        classSubjectId, teacherProfileId,
+                        "MONDAY", "08:00:00", "09:00:00", "Room 1")))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(get(timetableUrl() + "/page")
+                .with(userJwt(adminId))
+                .param("page", "0")
+                .param("size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].dayOfWeek").value("MONDAY"));
+
+        mockMvc.perform(get(timetableUrl() + "/page")
+                .with(userJwt(adminId))
+                .param("page", "-1"))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(get(timetableUrl() + "/page")
+                .with(userJwt(adminId))
+                .param("size", "0"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void overlappingEntriesForSameClassAreRejected()
             throws Exception {
 

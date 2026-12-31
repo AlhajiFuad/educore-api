@@ -6,6 +6,10 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -140,6 +144,28 @@ public class AttendanceService {
             .stream()
             .map(AttendanceResponse::new)
             .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public Page<AttendanceResponse> getAttendancePage(
+            Long schoolId, Long classId, LocalDate date,
+            Long requesterId, boolean platformAdmin, int page, int size) {
+
+        getActiveSchool(schoolId);
+        SchoolClass schoolClass = findClass(schoolId, classId);
+        authorize(schoolId, requesterId, platformAdmin, schoolClass);
+
+        Pageable pageable = PageRequest.of(
+                Math.max(page, 0),
+                Math.min(Math.max(size, 1), 100),
+                Sort.by(
+                        Sort.Order.asc("studentEnrollment.student.admissionNumber"),
+                        Sort.Order.asc("id")));
+
+        return attendanceRepository
+                .findAllByStudentEnrollment_SchoolClass_IdAndAttendanceDate(
+                        classId, date, pageable)
+                .map(AttendanceResponse::new);
     }
 
     @Transactional

@@ -1,6 +1,8 @@
 
 package com.educore.educore_api.repository;
 
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Page;
 import java.time.DayOfWeek;
 import java.time.LocalTime;
 import java.util.List;
@@ -17,6 +19,9 @@ public interface TimetableEntryRepository
 
     List<TimetableEntry> findAllBySchoolClass_IdOrderByDayOfWeekAscStartTimeAsc(
         Long classId);
+
+    Page<TimetableEntry> findAllBySchoolClass_Id(
+        Long classId, Pageable pageable);
 
     Optional<TimetableEntry> findByIdAndSchoolClass_Id(
         Long id, Long classId);

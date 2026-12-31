@@ -5,6 +5,10 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -88,6 +92,26 @@ public class AssessmentService {
         return assessmentRepository
                 .findAllByClassSubject_SchoolClass_IdOrderByAssessmentDateDesc(classId)
                 .stream().map(AssessmentResponse::new).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public Page<AssessmentResponse> getAllPage(
+            Long schoolId, Long classId, Long requesterId,
+            boolean platformAdmin, int page, int size) {
+
+        SchoolClass schoolClass = getClass(schoolId, classId);
+        authorize(schoolId, requesterId, platformAdmin, schoolClass);
+
+        Pageable pageable = PageRequest.of(
+                Math.max(page, 0),
+                Math.min(Math.max(size, 1), 100),
+                Sort.by(
+                        Sort.Order.desc("assessmentDate"),
+                        Sort.Order.desc("id")));
+
+        return assessmentRepository
+                .findAllByClassSubject_SchoolClass_Id(classId, pageable)
+                .map(AssessmentResponse::new);
     }
 
     @Transactional
@@ -210,6 +234,26 @@ public class AssessmentService {
                 .findAllByAssessment_IdOrderByStudentEnrollment_Student_AdmissionNumberAsc(
                         assessmentId)
                 .stream().map(this::toScoreResponse).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public Page<AssessmentScoreResponse> getScoresPage(
+            Long schoolId, Long classId, Long assessmentId,
+            Long requesterId, boolean platformAdmin, int page, int size) {
+
+        SchoolClass schoolClass = getClass(schoolId, classId);
+        authorize(schoolId, requesterId, platformAdmin, schoolClass);
+        findAssessment(assessmentId, classId);
+
+        Pageable pageable = PageRequest.of(
+                Math.max(page, 0),
+                Math.min(Math.max(size, 1), 100),
+                Sort.by(
+                        Sort.Order.asc("studentEnrollment.student.admissionNumber"),
+                        Sort.Order.asc("id")));
+
+        return scoreRepository.findAllByAssessment_Id(assessmentId, pageable)
+                .map(this::toScoreResponse);
     }
 
     @Transactional

@@ -1,6 +1,10 @@
 package com.educore.educore_api.service;
 
 import java.util.List;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -90,6 +94,23 @@ public class TeacherService {
                 .stream()
                 .map(TeacherResponse::new)
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public Page<TeacherResponse> getTeachersPage(
+            Long schoolId, Long requesterId, boolean platformAdmin, Pageable pageable) {
+        getActiveSchool(schoolId);
+        authorize(schoolId, requesterId, platformAdmin);
+
+        Pageable safePageable = PageRequest.of(
+                pageable.getPageNumber(),
+                Math.min(pageable.getPageSize(), 100),
+                Sort.by(Sort.Direction.ASC, "employeeNumber")
+                        .and(Sort.by(Sort.Direction.ASC, "id")));
+
+        return teacherRepository
+                .findAllByMembership_School_Id(schoolId, safePageable)
+                .map(TeacherResponse::new);
     }
 
     @Transactional(readOnly = true)

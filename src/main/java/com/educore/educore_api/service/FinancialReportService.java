@@ -5,6 +5,11 @@ import java.time.LocalDate;
 import java.util.*;
 import java.util.stream.Collectors;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -322,6 +327,87 @@ public class FinancialReportService {
                                                 .comparing(OverdueFeeResponse::daysOverdue)
                                                 .reversed())
                                 .toList();
+        }
+
+        @Transactional(readOnly = true)
+        public Page<ClassFeeSummaryResponse> getClassSummaryPage(
+                        Long schoolId,
+                        Long requesterId,
+                        boolean platformAdmin,
+                        Long academicYearId,
+                        LocalDate from,
+                        LocalDate to,
+                        Pageable pageable) {
+
+                Pageable safePageable = safePageable(pageable);
+
+                List<ClassFeeSummaryResponse> results = getClassSummary(
+                                schoolId, requesterId, platformAdmin,
+                                academicYearId, from, to);
+
+                return toPage(results, safePageable);
+        }
+
+        @Transactional(readOnly = true)
+        public Page<StudentOutstandingResponse> getStudentOutstandingBalancesPage(
+                        Long schoolId,
+                        Long requesterId,
+                        boolean platformAdmin,
+                        Long academicYearId,
+                        Long classId,
+                        Pageable pageable) {
+
+                Pageable safePageable = safePageable(pageable);
+
+                // Aggregate every assignment for each student before pagination.
+                List<StudentOutstandingResponse> results =
+                                getStudentOutstandingBalances(
+                                                schoolId, requesterId, platformAdmin,
+                                                academicYearId, classId);
+
+                return toPage(results, safePageable);
+        }
+
+        @Transactional(readOnly = true)
+        public Page<OverdueFeeResponse> getOverdueFeesPage(
+                        Long schoolId,
+                        Long requesterId,
+                        boolean platformAdmin,
+                        Long academicYearId,
+                        Long classId,
+                        LocalDate asOf,
+                        Pageable pageable) {
+
+                Pageable safePageable = safePageable(pageable);
+
+                // Filter waived and fully paid assignments before pagination.
+                List<OverdueFeeResponse> results = getOverdueFees(
+                                schoolId, requesterId, platformAdmin,
+                                academicYearId, classId, asOf);
+
+                return toPage(results, safePageable);
+        }
+
+        private Pageable safePageable(Pageable pageable) {
+                return PageRequest.of(
+                                pageable.getPageNumber(),
+                                Math.min(pageable.getPageSize(), 100),
+                                Sort.unsorted());
+        }
+
+        private <T> Page<T> toPage(List<T> results, Pageable pageable) {
+                int start = (int) pageable.getOffset();
+
+                if (start >= results.size()) {
+                        return new PageImpl<>(List.of(), pageable, results.size());
+                }
+
+                int end = Math.min(start + pageable.getPageSize(), results.size());
+
+                return new PageImpl<>(
+                                results.subList(start, end),
+                                pageable,
+                                results.size());
         }
 
         private List<StudentFeeAssignment> getAssignments(

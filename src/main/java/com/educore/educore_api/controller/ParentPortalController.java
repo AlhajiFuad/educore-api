@@ -30,6 +30,18 @@ public class ParentPortalController {
                 schoolId, userId(jwt)));
     }
 
+    @GetMapping("/students/page")
+    public ResponseEntity<org.springframework.data.domain.Page<StudentResponse>>
+            getLinkedStudentsPage(
+                    @PathVariable Long schoolId,
+                    @RequestParam(defaultValue = "0") int page,
+                    @RequestParam(defaultValue = "20") int size,
+                    @AuthenticationPrincipal Jwt jwt) {
+
+        return ResponseEntity.ok(parentPortalService.getLinkedStudentsPage(
+                schoolId, userId(jwt), page, size));
+    }
+
     @GetMapping("/students/{studentId}")
     public ResponseEntity<ParentStudentResponse> getStudent(
             @PathVariable Long schoolId,
@@ -58,6 +70,69 @@ public class ParentPortalController {
 
         return ResponseEntity.ok(parentPortalService.getStudentResults(
                 schoolId, studentId, userId(jwt)));
+    }
+
+    @GetMapping("/students/{studentId}/attendance/page")
+    public ResponseEntity<org.springframework.data.domain.Page<AttendanceResponse>>
+            getAttendancePage(
+                    @PathVariable Long schoolId,
+                    @PathVariable Long studentId,
+                    @org.springframework.web.bind.annotation.RequestParam(
+                            defaultValue = "0") int page,
+                    @org.springframework.web.bind.annotation.RequestParam(
+                            defaultValue = "20") int size,
+                    @AuthenticationPrincipal Jwt jwt) {
+
+        return ResponseEntity.ok(parentPortalService.getStudentAttendancePage(
+                schoolId, studentId, userId(jwt), page, size));
+    }
+
+    @GetMapping("/students/{studentId}/results/page")
+    public ResponseEntity<org.springframework.data.domain.Page<AssessmentScoreResponse>>
+            getResultsPage(
+                    @PathVariable Long schoolId,
+                    @PathVariable Long studentId,
+                    @org.springframework.web.bind.annotation.RequestParam(
+                            defaultValue = "0") int page,
+                    @org.springframework.web.bind.annotation.RequestParam(
+                            defaultValue = "20") int size,
+                    @AuthenticationPrincipal Jwt jwt) {
+
+        return ResponseEntity.ok(parentPortalService.getStudentResultsPage(
+                schoolId, studentId, userId(jwt), page, size));
+    }
+
+    @GetMapping("/students/{studentId}/fees/page")
+    public ResponseEntity<org.springframework.data.domain.Page<ParentFeeAssignmentSummaryResponse>>
+            getStudentFeesPage(
+                    @PathVariable Long schoolId,
+                    @PathVariable Long studentId,
+                    @org.springframework.web.bind.annotation.RequestParam(
+                            defaultValue = "0") int page,
+                    @org.springframework.web.bind.annotation.RequestParam(
+                            defaultValue = "20") int size,
+                    @AuthenticationPrincipal Jwt jwt) {
+
+        return ResponseEntity.ok(parentPortalService.getStudentFeesPage(
+                schoolId, studentId, userId(jwt), page, size));
+    }
+
+    @GetMapping("/students/{studentId}/fees/{assignmentId}/payments/page")
+    public ResponseEntity<org.springframework.data.domain.Page<FeePaymentResponse>>
+            getStudentFeePaymentsPage(
+                    @PathVariable Long schoolId,
+                    @PathVariable Long studentId,
+                    @PathVariable Long assignmentId,
+                    @org.springframework.web.bind.annotation.RequestParam(
+                            defaultValue = "0") int page,
+                    @org.springframework.web.bind.annotation.RequestParam(
+                            defaultValue = "20") int size,
+                    @AuthenticationPrincipal Jwt jwt) {
+
+        return ResponseEntity.ok(
+                parentPortalService.getStudentFeePaymentsPage(
+                        schoolId, studentId, assignmentId,
+                        userId(jwt), page, size));
     }
 
     @GetMapping("/students/{studentId}/fees")

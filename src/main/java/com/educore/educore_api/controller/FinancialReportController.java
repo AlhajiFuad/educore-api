@@ -3,6 +3,10 @@ package com.educore.educore_api.controller;
 import java.time.LocalDate;
 import java.util.List;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
+
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -62,6 +66,20 @@ public class FinancialReportController {
                 academicYearId, from, to);
     }
 
+    @GetMapping("/classes/page")
+    public Page<ClassFeeSummaryResponse> getClassSummaryPage(
+            @PathVariable Long schoolId,
+            @RequestParam(required = false) Long academicYearId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @PageableDefault(size = 20) Pageable pageable,
+            @AuthenticationPrincipal Jwt jwt) {
+
+        return service.getClassSummaryPage(
+                schoolId, userId(jwt), isPlatformAdmin(jwt),
+                academicYearId, from, to, pageable);
+    }
+
     @GetMapping("/students/outstanding")
     public List<StudentOutstandingResponse> getStudentOutstanding(
             @PathVariable Long schoolId,
@@ -89,6 +107,33 @@ public class FinancialReportController {
                 academicYearId,
                 classId,
                 asOf);
+    }
+
+    @GetMapping("/students/outstanding/page")
+    public Page<StudentOutstandingResponse> getStudentOutstandingPage(
+            @PathVariable Long schoolId,
+            @RequestParam(required = false) Long academicYearId,
+            @RequestParam(required = false) Long classId,
+            @PageableDefault(size = 20) Pageable pageable,
+            @AuthenticationPrincipal Jwt jwt) {
+
+        return service.getStudentOutstandingBalancesPage(
+                schoolId, userId(jwt), isPlatformAdmin(jwt),
+                academicYearId, classId, pageable);
+    }
+
+    @GetMapping("/overdue/page")
+    public Page<OverdueFeeResponse> getOverdueFeesPage(
+            @PathVariable Long schoolId,
+            @RequestParam(required = false) Long academicYearId,
+            @RequestParam(required = false) Long classId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate asOf,
+            @PageableDefault(size = 20) Pageable pageable,
+            @AuthenticationPrincipal Jwt jwt) {
+
+        return service.getOverdueFeesPage(
+                schoolId, userId(jwt), isPlatformAdmin(jwt),
+                academicYearId, classId, asOf, pageable);
     }
 
     private Long userId(Jwt jwt) {
