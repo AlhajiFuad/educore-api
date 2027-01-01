@@ -50,6 +50,8 @@ public class AcademicStructureService {
             CreateAcademicYearRequest request) {
 
         authorize(schoolId, userId, platformAdmin);
+
+        lockSchool(schoolId);
         validateDates(request.startDate(), request.endDate());
 
         AcademicYear year = new AcademicYear(
@@ -92,6 +94,8 @@ public class AcademicStructureService {
             boolean platformAdmin, UpdateAcademicYearRequest request) {
 
         authorize(schoolId, userId, platformAdmin);
+
+        lockSchool(schoolId);
         validateDates(request.startDate(), request.endDate());
 
         AcademicYear year = getYear(schoolId, yearId);
@@ -108,6 +112,8 @@ public class AcademicStructureService {
             boolean platformAdmin) {
 
         authorize(schoolId, userId, platformAdmin);
+
+        lockSchool(schoolId);
 
         schoolRepository.findByIdForUpdate(schoolId)
                 .orElseThrow(() -> notFound("School not found."));
@@ -131,6 +137,8 @@ public class AcademicStructureService {
             boolean platformAdmin) {
 
         authorize(schoolId, userId, platformAdmin);
+
+        lockSchool(schoolId);
         AcademicYear year = getYear(schoolId, yearId);
 
         if (year.isActive()) {
@@ -150,6 +158,8 @@ public class AcademicStructureService {
             boolean platformAdmin, CreateAcademicTermRequest request) {
 
         authorize(schoolId, userId, platformAdmin);
+
+        lockSchool(schoolId);
 
         AcademicYear year = getYear(schoolId, yearId);
         validateTermDates(year, request.startDate(), request.endDate());
@@ -198,6 +208,8 @@ public class AcademicStructureService {
 
         authorize(schoolId, userId, platformAdmin);
 
+        lockSchool(schoolId);
+
         AcademicYear year = getYear(schoolId, yearId);
         validateTermDates(year, request.startDate(), request.endDate());
 
@@ -218,6 +230,8 @@ public class AcademicStructureService {
             Long userId, boolean platformAdmin) {
 
         authorize(schoolId, userId, platformAdmin);
+
+        lockSchool(schoolId);
         getYear(schoolId, yearId);
 
         AcademicTerm term = termRepository
@@ -235,6 +249,8 @@ public class AcademicStructureService {
             CreateSchoolClassRequest request) {
 
         authorize(schoolId, userId, platformAdmin);
+
+        lockSchool(schoolId);
 
         AcademicYear year = getYear(schoolId, request.academicYearId());
 
@@ -281,6 +297,8 @@ public class AcademicStructureService {
 
         authorize(schoolId, userId, platformAdmin);
 
+        lockSchool(schoolId);
+
         SchoolClass schoolClass = getClass(schoolId, classId);
         schoolClass.setName(request.name().trim());
         schoolClass.setLevel(request.level().trim());
@@ -295,6 +313,8 @@ public class AcademicStructureService {
             boolean platformAdmin, AssignClassTeacherRequest request) {
 
         authorize(schoolId, userId, platformAdmin);
+
+        lockSchool(schoolId);
 
         SchoolClass schoolClass = getClass(schoolId, classId);
 
@@ -322,6 +342,8 @@ public class AcademicStructureService {
 
         authorize(schoolId, userId, platformAdmin);
 
+        lockSchool(schoolId);
+
         SchoolClass schoolClass = getClass(schoolId, classId);
         schoolClass.setClassTeacher(null);
         classRepository.save(schoolClass);
@@ -333,10 +355,25 @@ public class AcademicStructureService {
             boolean platformAdmin) {
 
         authorize(schoolId, userId, platformAdmin);
+
+        lockSchool(schoolId);
         classRepository.delete(getClass(schoolId, classId));
     }
 
     // HELPERS
+
+    private School lockSchool(Long schoolId) {
+        School school = schoolRepository.findByIdForUpdate(schoolId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "School not found."));
+
+        if (school.getOnboardingStatus() != SchoolOnboardingStatus.ACTIVE) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "This school is not active.");
+        }
+
+        return school;
+    }
 
     private School getSchool(Long schoolId) {
         School school = schoolRepository.findById(schoolId)

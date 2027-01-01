@@ -36,6 +36,8 @@ public class GradingBandService {
 
         School school = getSchool(schoolId);
         authorize(schoolId, requesterId, platformAdmin);
+
+        lockSchool(schoolId);
         validateRange(request);
 
         if (repository.existsBySchool_IdAndGradeIgnoreCase(
@@ -78,6 +80,8 @@ public class GradingBandService {
 
         getSchool(schoolId);
         authorize(schoolId, requesterId, platformAdmin);
+
+        lockSchool(schoolId);
         validateRange(request);
 
         GradingBand band = repository.findByIdAndSchool_Id(bandId, schoolId)
@@ -116,6 +120,8 @@ public class GradingBandService {
         getSchool(schoolId);
         authorize(schoolId, requesterId, platformAdmin);
 
+        lockSchool(schoolId);
+
         GradingBand band = repository.findByIdAndSchool_Id(bandId, schoolId)
             .orElseThrow(() -> new ResponseStatusException(
                 HttpStatus.NOT_FOUND, "Grading band not found."));
@@ -130,6 +136,19 @@ public class GradingBandService {
                 HttpStatus.BAD_REQUEST,
                 "Minimum percentage cannot exceed maximum percentage.");
         }
+    }
+
+    private School lockSchool(Long schoolId) {
+        School school = schoolRepository.findByIdForUpdate(schoolId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "School not found."));
+
+        if (school.getOnboardingStatus() != SchoolOnboardingStatus.ACTIVE) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "This school is not active.");
+        }
+
+        return school;
     }
 
     private School getSchool(Long schoolId) {
