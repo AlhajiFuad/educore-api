@@ -265,27 +265,14 @@ public class NotificationService {
             String message,
             Long announcementId) {
 
-        boolean exists = notificationRepository
-            .existsBySchool_IdAndRecipientMembership_IdAndTypeAndRelatedEntityId(
+        return notificationRepository.insertDispatchNotification(
                 school.getId(),
                 recipient.getId(),
-                NotificationType.ANNOUNCEMENT,
-                announcementId);
-
-        if (exists) {
-            return false;
-        }
-
-        notificationRepository.save(new SchoolNotification(
-            school,
-            recipient,
-            student,
-            NotificationType.ANNOUNCEMENT,
-            title,
-            message,
-            announcementId));
-
-        return true;
+                student.getId(),
+                NotificationType.ANNOUNCEMENT.name(),
+                title,
+                message,
+                announcementId) == 1;
     }
 
     @Transactional
@@ -391,27 +378,14 @@ public class NotificationService {
             String message,
             Long assignmentId) {
 
-        boolean exists = notificationRepository
-            .existsBySchool_IdAndRecipientMembership_IdAndTypeAndRelatedEntityId(
+        return notificationRepository.insertDispatchNotification(
                 school.getId(),
                 recipient.getId(),
-                NotificationType.FEE_REMINDER,
-                assignmentId);
-
-        if (exists) {
-            return false;
-        }
-
-        notificationRepository.save(new SchoolNotification(
-            school,
-            recipient,
-            student,
-            NotificationType.FEE_REMINDER,
-            title,
-            message,
-            assignmentId));
-
-        return true;
+                student.getId(),
+                NotificationType.FEE_REMINDER.name(),
+                title,
+                message,
+                assignmentId) == 1;
     }
 
     private void create(

@@ -151,7 +151,7 @@ public class SchoolMembershipService {
                         Long membershipId,
                         Long requesterId) {
 
-                getActiveSchool(schoolId);
+                getActiveSchoolForUpdate(schoolId);
 
                 SchoolMembership membership = membershipRepository
                                 .findByIdAndSchoolIdForUpdate(membershipId, schoolId)
@@ -190,7 +190,7 @@ public class SchoolMembershipService {
                         Long membershipId,
                         Long requesterId) {
 
-                getActiveSchool(schoolId);
+                getActiveSchoolForUpdate(schoolId);
 
                 SchoolMembership membership = membershipRepository
                                 .findByIdAndSchoolIdForUpdate(membershipId, schoolId)

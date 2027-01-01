@@ -123,7 +123,7 @@ public class AssessmentService {
         SchoolClass schoolClass = getClass(schoolId, classId);
         authorize(schoolId, requesterId, platformAdmin, schoolClass);
 
-        Assessment assessment = findAssessment(assessmentId, classId);
+        Assessment assessment = findAssessmentForUpdate(assessmentId, classId);
         assessment.setTitle(request.title().trim());
         assessment.setDescription(request.description());
         assessment.setAssessmentType(request.assessmentType());
@@ -147,7 +147,7 @@ public class AssessmentService {
             Long requesterId, boolean platformAdmin) {
         SchoolClass schoolClass = getClass(schoolId, classId);
         authorize(schoolId, requesterId, platformAdmin, schoolClass);
-        assessmentRepository.delete(findAssessment(assessmentId, classId));
+        assessmentRepository.delete(findAssessmentForUpdate(assessmentId, classId));
     }
 
     @Transactional
@@ -158,7 +158,7 @@ public class AssessmentService {
 
         SchoolClass schoolClass = getClass(schoolId, classId);
         authorize(schoolId, requesterId, platformAdmin, schoolClass);
-        Assessment assessment = findAssessment(assessmentId, classId);
+        Assessment assessment = findAssessmentForUpdate(assessmentId, classId);
 
         Set<Long> enrollmentIds = new HashSet<>();
         for (AssessmentScoreItemRequest item : request.records()) {
@@ -264,7 +264,7 @@ public class AssessmentService {
         SchoolClass schoolClass = getClass(schoolId, classId);
         authorize(schoolId, requesterId, platformAdmin, schoolClass);
 
-        Assessment assessment = findAssessment(assessmentId, classId);
+        Assessment assessment = findAssessmentForUpdate(assessmentId, classId);
         AssessmentScore score = scoreRepository
                 .findByIdAndAssessment_Id(scoreId, assessmentId)
                 .orElseThrow(() -> new ResponseStatusException(
@@ -292,6 +292,13 @@ public class AssessmentService {
 
     private Assessment findAssessment(Long id, Long classId) {
         return assessmentRepository.findByIdAndClassSubject_SchoolClass_Id(
+                id, classId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Assessment not found in this class."));
+    }
+
+    private Assessment findAssessmentForUpdate(Long id, Long classId) {
+        return assessmentRepository.findByIdAndClassSubject_SchoolClass_IdForUpdate(
                 id, classId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Assessment not found in this class."));

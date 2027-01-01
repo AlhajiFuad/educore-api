@@ -109,6 +109,9 @@ public class AcademicStructureService {
 
         authorize(schoolId, userId, platformAdmin);
 
+        schoolRepository.findByIdForUpdate(schoolId)
+                .orElseThrow(() -> notFound("School not found."));
+
         AcademicYear year = getYear(schoolId, yearId);
 
         yearRepository.findFirstBySchool_IdAndActiveTrue(schoolId)

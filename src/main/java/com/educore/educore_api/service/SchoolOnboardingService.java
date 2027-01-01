@@ -111,7 +111,12 @@ public class SchoolOnboardingService {
                     "Onboarding application not found."
                 ));
 
-        School school = application.getSchool();
+        School school = schoolRepository.findByIdForUpdate(
+                application.getSchool().getId())
+            .orElseThrow(() -> new ResponseStatusException(
+                HttpStatus.NOT_FOUND,
+                "School not found."
+            ));
 
         if (school.getOnboardingStatus() != SchoolOnboardingStatus.PENDING) {
             throw new ResponseStatusException(
@@ -208,7 +213,12 @@ public class SchoolOnboardingService {
                     "Onboarding application not found."
                 ));
 
-        School school = application.getSchool();
+        School school = schoolRepository.findByIdForUpdate(
+                application.getSchool().getId())
+            .orElseThrow(() -> new ResponseStatusException(
+                HttpStatus.NOT_FOUND,
+                "School not found."
+            ));
 
         if (school.getOnboardingStatus() != SchoolOnboardingStatus.PENDING) {
             throw new ResponseStatusException(
