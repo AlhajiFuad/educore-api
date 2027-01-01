@@ -47,7 +47,11 @@ public class StudentGuardianService {
         School school = getActiveSchool(schoolId);
         authorizeAdmin(schoolId, requesterId, platformAdmin);
 
-        StudentProfile student = findStudent(studentId, schoolId);
+        StudentProfile student = studentRepository
+                .findByIdAndSchool_IdForUpdate(studentId, schoolId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Student not found in this school."));
 
         SchoolMembership parent = membershipRepository
                 .findByIdAndSchool_Id(request.parentMembershipId(), schoolId)
@@ -149,7 +153,7 @@ public class StudentGuardianService {
         authorizeAdmin(schoolId, requesterId, platformAdmin);
 
         StudentGuardian guardian = guardianRepository
-                .findByIdAndStudent_IdAndSchool_Id(
+                .findByIdAndStudent_IdAndSchool_IdForUpdate(
                         guardianId, studentId, schoolId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
@@ -176,7 +180,7 @@ public class StudentGuardianService {
         authorizeAdmin(schoolId, requesterId, platformAdmin);
 
         StudentGuardian guardian = guardianRepository
-                .findByIdAndStudent_IdAndSchool_Id(
+                .findByIdAndStudent_IdAndSchool_IdForUpdate(
                         guardianId, studentId, schoolId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,

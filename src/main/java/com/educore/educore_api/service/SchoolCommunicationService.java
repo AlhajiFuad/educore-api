@@ -370,7 +370,7 @@ public class SchoolCommunicationService {
     }
 
     private SchoolCalendarEvent getEvent(Long schoolId, Long eventId) {
-        return eventRepository.findByIdAndSchool_Id(eventId, schoolId)
+        return eventRepository.findByIdAndSchool_IdForUpdate(eventId, schoolId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Calendar event not found."));
     }
@@ -378,7 +378,7 @@ public class SchoolCommunicationService {
     private SchoolAnnouncement getAnnouncement(
             Long schoolId, Long announcementId) {
         return announcementRepository
-                .findByIdAndSchool_Id(announcementId, schoolId)
+                .findByIdAndSchool_IdForUpdate(announcementId, schoolId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Announcement not found."));
     }
