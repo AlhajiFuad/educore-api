@@ -4,6 +4,8 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -51,6 +53,22 @@ public class SchoolCommunicationController {
         return ResponseEntity.ok(service.getEvents(
                 schoolId, userId(jwt), isPlatformAdmin(jwt),
                 from, to, eventType));
+    }
+
+    @GetMapping("/calendar/events/page")
+    public ResponseEntity<org.springframework.data.domain.Page<CalendarEventResponse>> getEventsPage(
+            @PathVariable Long schoolId,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
+            LocalDateTime from,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
+            LocalDateTime to,
+            @RequestParam(required = false) CalendarEventType eventType,
+            @PageableDefault(size = 20) Pageable pageable,
+            @AuthenticationPrincipal Jwt jwt) {
+
+        return ResponseEntity.ok(service.getEventsPage(
+            schoolId, userId(jwt), isPlatformAdmin(jwt),
+            from, to, eventType, pageable));
     }
 
     @PutMapping("/calendar/events/{eventId}")
@@ -107,6 +125,16 @@ public class SchoolCommunicationController {
 
         return ResponseEntity.ok(service.getAnnouncements(
                 schoolId, userId(jwt), isPlatformAdmin(jwt)));
+    }
+
+    @GetMapping("/announcements/page")
+    public ResponseEntity<org.springframework.data.domain.Page<AnnouncementResponse>> getAnnouncementsPage(
+            @PathVariable Long schoolId,
+            @PageableDefault(size = 20) Pageable pageable,
+            @AuthenticationPrincipal Jwt jwt) {
+
+        return ResponseEntity.ok(service.getAnnouncementsPage(
+            schoolId, userId(jwt), isPlatformAdmin(jwt), pageable));
     }
 
     @PutMapping("/announcements/{announcementId}")

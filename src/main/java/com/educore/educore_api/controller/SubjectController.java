@@ -2,6 +2,8 @@ package com.educore.educore_api.controller;
 
 import java.util.List;
 
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -41,6 +43,16 @@ public class SubjectController {
 
         return ResponseEntity.ok(subjectService.getSubjects(
             schoolId, userId(jwt), isPlatformAdmin(jwt)));
+    }
+
+    @GetMapping("/subjects/page")
+    public ResponseEntity<org.springframework.data.domain.Page<SubjectResponse>> getSubjectsPage(
+            @PathVariable Long schoolId,
+            @PageableDefault(size = 20) Pageable pageable,
+            @AuthenticationPrincipal Jwt jwt) {
+
+        return ResponseEntity.ok(subjectService.getSubjectsPage(
+            schoolId, userId(jwt), isPlatformAdmin(jwt), pageable));
     }
 
     @GetMapping("/subjects/{subjectId}")
@@ -96,6 +108,17 @@ public class SubjectController {
 
         return ResponseEntity.ok(subjectService.getClassSubjects(
             schoolId, classId, userId(jwt), isPlatformAdmin(jwt)));
+    }
+
+    @GetMapping("/classes/{classId}/subjects/page")
+    public ResponseEntity<org.springframework.data.domain.Page<ClassSubjectResponse>> getClassSubjectsPage(
+            @PathVariable Long schoolId,
+            @PathVariable Long classId,
+            @PageableDefault(size = 20) Pageable pageable,
+            @AuthenticationPrincipal Jwt jwt) {
+
+        return ResponseEntity.ok(subjectService.getClassSubjectsPage(
+            schoolId, classId, userId(jwt), isPlatformAdmin(jwt), pageable));
     }
 
     @DeleteMapping("/classes/{classId}/subjects/{assignmentId}")

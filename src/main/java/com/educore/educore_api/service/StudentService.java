@@ -1,6 +1,10 @@
 package com.educore.educore_api.service;
 
 import java.util.List;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -42,11 +46,11 @@ public class StudentService {
             Long schoolId, Long requesterId, boolean platformAdmin,
             CreateStudentRequest request) {
 
-        School school = getActiveSchool(schoolId);
+        School school = getActiveSchoolForUpdate(schoolId);
         authorize(schoolId, requesterId, platformAdmin);
 
         SchoolMembership membership = membershipRepository
-                .findByIdAndSchool_Id(request.membershipId(), schoolId)
+                .findByIdAndSchoolIdForUpdate(request.membershipId(), schoolId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Student membership not found in this school."));
 
@@ -89,6 +93,21 @@ public class StudentService {
     }
 
     @Transactional(readOnly = true)
+    public Page<StudentResponse> getStudentsPage(
+            Long schoolId, Long requesterId, boolean platformAdmin, Pageable pageable) {
+        getActiveSchool(schoolId);
+        authorize(schoolId, requesterId, platformAdmin);
+
+        Pageable safePageable = PageRequest.of(
+                pageable.getPageNumber(),
+                Math.min(pageable.getPageSize(), 100),
+                Sort.by(Sort.Direction.ASC, "admissionNumber"));
+
+        return studentRepository.findAllBySchool_Id(schoolId, safePageable)
+                .map(StudentResponse::new);
+    }
+
+    @Transactional(readOnly = true)
     public StudentResponse getStudent(
             Long schoolId, Long studentId, Long requesterId, boolean platformAdmin) {
         getActiveSchool(schoolId);
@@ -127,7 +146,16 @@ public class StudentService {
             Long schoolId, Long studentId, Long requesterId, boolean platformAdmin) {
         getActiveSchool(schoolId);
         authorize(schoolId, requesterId, platformAdmin);
-        studentRepository.delete(findStudent(studentId, schoolId));
+
+        StudentProfile student = lockStudentForEnrollment(studentId, schoolId);
+
+        if (enrollmentRepository.existsByStudent_Id(studentId)) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "A student with enrollment history cannot be deleted.");
+        }
+
+        studentRepository.delete(student);
     }
 
     @Transactional
@@ -137,7 +165,7 @@ public class StudentService {
         getActiveSchool(schoolId);
         authorize(schoolId, requesterId, platformAdmin);
 
-        StudentProfile student = findStudent(studentId, schoolId);
+        StudentProfile student = lockStudentForEnrollment(studentId, schoolId);
 
         AcademicYear year = academicYearRepository
                 .findByIdAndSchool_Id(request.academicYearId(), schoolId)
@@ -179,6 +207,37 @@ public class StudentService {
                 .stream().map(StudentEnrollmentResponse::new).toList();
     }
 
+    @Transactional(readOnly = true)
+    public Page<StudentEnrollmentResponse> getEnrollmentsPage(
+            Long schoolId,
+            Long studentId,
+            Long requesterId,
+            boolean platformAdmin,
+            int page,
+            int size) {
+
+        getActiveSchool(schoolId);
+        authorize(schoolId, requesterId, platformAdmin);
+        findStudent(studentId, schoolId);
+
+        if (page < 0 || size < 1) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Page must be zero or greater and size must be positive.");
+        }
+
+        Pageable pageable = PageRequest.of(
+                page,
+                Math.min(size, 100),
+                Sort.by(Sort.Direction.DESC, "enrolledAt")
+                        .and(Sort.by(Sort.Direction.DESC, "id")));
+
+        return enrollmentRepository
+                .findAllByStudent_IdAndStudent_School_Id(
+                        studentId, schoolId, pageable)
+                .map(StudentEnrollmentResponse::new);
+    }
+
     @Transactional
     public StudentEnrollmentResponse updateEnrollmentStatus(
             Long schoolId, Long studentId, Long enrollmentId,
@@ -186,7 +245,7 @@ public class StudentService {
             UpdateStudentEnrollmentStatusRequest request) {
         getActiveSchool(schoolId);
         authorize(schoolId, requesterId, platformAdmin);
-        findStudent(studentId, schoolId);
+        lockStudentForEnrollment(studentId, schoolId);
 
         StudentEnrollment enrollment = enrollmentRepository
                 .findByIdAndStudent_Id(enrollmentId, studentId)
@@ -207,10 +266,28 @@ public class StudentService {
         return new StudentEnrollmentResponse(enrollmentRepository.save(enrollment));
     }
 
+    private StudentProfile lockStudentForEnrollment(Long studentId, Long schoolId) {
+        return studentRepository.findByIdAndSchool_IdForUpdate(studentId, schoolId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Student not found in this school."));
+    }
+
     private StudentProfile findStudent(Long studentId, Long schoolId) {
         return studentRepository.findByIdAndSchool_Id(studentId, schoolId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Student not found in this school."));
+    }
+
+    private School getActiveSchoolForUpdate(Long schoolId) {
+        School school = schoolRepository.findByIdForUpdate(schoolId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "School not found."));
+
+        if (school.getOnboardingStatus() != SchoolOnboardingStatus.ACTIVE) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "This school is not active.");
+        }
+        return school;
     }
 
     private School getActiveSchool(Long schoolId) {

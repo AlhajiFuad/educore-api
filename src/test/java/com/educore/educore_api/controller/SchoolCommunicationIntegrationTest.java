@@ -16,10 +16,12 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+
+import com.educore.educore_api.service.NotificationService;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
-import static org.springframework.security.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest
@@ -32,6 +34,9 @@ class SchoolCommunicationIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private NotificationService notificationService;
 
     private Long schoolId;
     private Long adminId;
@@ -318,6 +323,77 @@ class SchoolCommunicationIntegrationTest {
     }
 
     @Test
+    void scheduledAnnouncementNotifiesStudentOnceWhenPublicationTimeArrives()
+            throws Exception {
+        Long studentId = createStudentRecipient();
+
+        createAndPublishAnnouncement(
+                "Scheduled Notification Test",
+                "The scheduled announcement content.",
+                "2028-01-01T08:00:00",
+                "2029-12-31T23:59:59");
+
+        Long announcementId = jdbcTemplate.queryForObject("""
+                SELECT id FROM school_announcements
+                WHERE school_id = ? AND title = ?
+                """, Long.class, schoolId, "Scheduled Notification Test");
+
+        org.junit.jupiter.api.Assertions.assertEquals(
+                0, countAnnouncementNotifications(announcementId));
+
+        jdbcTemplate.update("""
+                UPDATE school_announcements
+                SET publish_at = CURRENT_TIMESTAMP - INTERVAL '1 hour'
+                WHERE id = ?
+                """, announcementId);
+
+        notificationService.dispatchDueAnnouncementNotifications();
+
+        org.junit.jupiter.api.Assertions.assertEquals(
+                1, countAnnouncementNotifications(announcementId));
+
+        Integer recipientCount = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*)
+                FROM school_notifications
+                WHERE school_id = ?
+                  AND recipient_membership_id = (
+                      SELECT membership_id FROM student_profiles WHERE id = ?
+                  )
+                  AND type = 'ANNOUNCEMENT'
+                  AND related_entity_id = ?
+                """, Integer.class, schoolId, studentId, announcementId);
+
+        org.junit.jupiter.api.Assertions.assertEquals(1, recipientCount);
+
+        notificationService.dispatchDueAnnouncementNotifications();
+
+        org.junit.jupiter.api.Assertions.assertEquals(
+                1, countAnnouncementNotifications(announcementId));
+    }
+
+    @Test
+    void expiredAnnouncementDoesNotGenerateNotifications()
+            throws Exception {
+        createStudentRecipient();
+
+        createAndPublishAnnouncement(
+                "Expired Notification Test",
+                "This expired announcement must not notify anyone.",
+                "2025-01-01T08:00:00",
+                "2025-12-31T23:59:59");
+
+        Long announcementId = jdbcTemplate.queryForObject("""
+                SELECT id FROM school_announcements
+                WHERE school_id = ? AND title = ?
+                """, Long.class, schoolId, "Expired Notification Test");
+
+        notificationService.dispatchDueAnnouncementNotifications();
+
+        org.junit.jupiter.api.Assertions.assertEquals(
+                0, countAnnouncementNotifications(announcementId));
+    }
+
+    @Test
     void announcementExpiryMustBeAfterPublicationDate()
             throws Exception {
 
@@ -393,6 +469,115 @@ class SchoolCommunicationIntegrationTest {
                 .andExpect(status().isUnauthorized());
     }
 
+
+    @Test
+    void paginatedCalendarEventsReturnMetadataAndPublishedVisibility()
+            throws Exception {
+        Long teacherId = createUser(
+                "Calendar Reader", uniqueEmail("teacher"));
+        createMembership(teacherId, schoolId, "TEACHER", "ACTIVE");
+
+        for (int i = 1; i <= 3; i++) {
+            String body = validEventJson().replace(
+                    "Science Exhibition", "Science Event " + i);
+
+            String response = mockMvc.perform(post(eventsUrl())
+                    .with(userJwt(adminId))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(body))
+                    .andExpect(status().isCreated())
+                    .andReturn().getResponse().getContentAsString();
+
+            if (i < 3) {
+                Long eventId = new tools.jackson.databind.ObjectMapper()
+                        .readTree(response).get("id").asLong();
+
+                mockMvc.perform(patch(
+                        eventsUrl() + "/" + eventId + "/publish")
+                        .with(userJwt(adminId))
+                        .param("published", "true"))
+                        .andExpect(status().isOk());
+            }
+        }
+
+        mockMvc.perform(get(eventsUrl() + "/page")
+                .with(userJwt(adminId))
+                .param("from", "2027-01-01T00:00:00")
+                .param("to", "2027-12-31T23:59:59")
+                .param("page", "0").param("size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.totalPages").value(3));
+
+        mockMvc.perform(get(eventsUrl() + "/page")
+                .with(userJwt(teacherId))
+                .param("from", "2027-01-01T00:00:00")
+                .param("to", "2027-12-31T23:59:59")
+                .param("page", "0").param("size", "10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(2));
+    }
+
+    @Test
+    void paginatedAnnouncementsFilterScheduledAndExpiredItems()
+            throws Exception {
+        Long teacherId = createUser(
+                "Announcement Reader", uniqueEmail("teacher"));
+        createMembership(teacherId, schoolId, "TEACHER", "ACTIVE");
+
+        createAndPublishAnnouncement("Visible Announcement A", "Visible content.",
+                "2026-01-01T08:00:00", "2027-12-31T23:59:59");
+        createAndPublishAnnouncement("Visible Announcement B", "Visible content.",
+                "2026-01-01T08:00:00", "2027-12-31T23:59:59");
+        createAndPublishAnnouncement("Future Announcement", "Future content.",
+                "2028-01-01T08:00:00", "2028-12-31T23:59:59");
+        createAndPublishAnnouncement("Expired Announcement", "Expired content.",
+                "2025-01-01T08:00:00", "2025-12-31T23:59:59");
+
+        mockMvc.perform(get(announcementsUrl() + "/page")
+                .with(userJwt(adminId))
+                .param("page", "0").param("size", "2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(2))
+                .andExpect(jsonPath("$.totalElements").value(4))
+                .andExpect(jsonPath("$.totalPages").value(2));
+
+        mockMvc.perform(get(announcementsUrl() + "/page")
+                .with(userJwt(teacherId))
+                .param("page", "0").param("size", "10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.content[0].title")
+                        .value("Visible Announcement B"));
+    }
+
+    private Long createStudentRecipient() {
+        String email = uniqueEmail("scheduled-student");
+        Long studentUserId = createUser("Scheduled Student", email);
+        Long membershipId = createMembership(
+                studentUserId, schoolId, "STUDENT", "ACTIVE");
+
+        return jdbcTemplate.queryForObject("""
+                INSERT INTO student_profiles (
+                    membership_id, school_id, admission_number
+                )
+                VALUES (?, ?, ?)
+                RETURNING id
+                """, Long.class, membershipId, schoolId,
+                "ADM-" + UUID.randomUUID());
+    }
+
+    private Integer countAnnouncementNotifications(Long announcementId) {
+        return jdbcTemplate.queryForObject("""
+                SELECT COUNT(*)
+                FROM school_notifications
+                WHERE school_id = ?
+                  AND type = 'ANNOUNCEMENT'
+                  AND related_entity_id = ?
+                """, Integer.class, schoolId, announcementId);
+    }
+
     private void createAndPublishAnnouncement(
             String title,
             String content,
@@ -457,18 +642,20 @@ class SchoolCommunicationIntegrationTest {
                 "test-password-hash");
     }
 
-    private void createMembership(
+    private Long createMembership(
             Long userId,
             Long targetSchoolId,
             String role,
             String status) {
 
-        jdbcTemplate.update("""
+        return jdbcTemplate.queryForObject("""
                 INSERT INTO school_memberships (
                     user_id, school_id, role, status
                 )
                 VALUES (?, ?, ?, ?)
+                RETURNING id
                 """,
+                Long.class,
                 userId,
                 targetSchoolId,
                 role,

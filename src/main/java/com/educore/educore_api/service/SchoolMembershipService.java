@@ -2,6 +2,11 @@ package com.educore.educore_api.service;
 
 import java.util.List;
 import java.util.Locale;
+
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import com.educore.educore_api.dto.InvitationResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -37,6 +42,41 @@ public class SchoolMembershipService {
                 this.membershipRepository = membershipRepository;
                 this.schoolRepository = schoolRepository;
                 this.userRepository = userRepository;
+        }
+
+        @Transactional(readOnly = true)
+        public Page<MembershipResponse> getMembershipsPage(
+                        Long schoolId,
+                        Long requesterId,
+                        boolean platformAdmin,
+                        int page,
+                        int size) {
+
+                School school = getActiveSchool(schoolId);
+
+                authorizeSchoolManagement(
+                                requesterId,
+                                school.getId(),
+                                platformAdmin);
+
+                validatePage(page, size);
+
+                Pageable pageable = PageRequest.of(
+                                page,
+                                Math.min(size, 100),
+                                Sort.by(Sort.Direction.DESC, "createdAt")
+                                                .and(Sort.by(Sort.Direction.DESC, "id")));
+
+                return membershipRepository.findAllBySchool_Id(schoolId, pageable)
+                                .map(MembershipResponse::new);
+        }
+
+        private void validatePage(int page, int size) {
+                if (page < 0 || size < 1) {
+                        throw new ResponseStatusException(
+                                        HttpStatus.BAD_REQUEST,
+                                        "Page must be zero or greater and size must be positive.");
+                }
         }
 
         @Transactional(readOnly = true)
@@ -111,7 +151,7 @@ public class SchoolMembershipService {
                         Long membershipId,
                         Long requesterId) {
 
-                getActiveSchool(schoolId);
+                getActiveSchoolForUpdate(schoolId);
 
                 SchoolMembership membership = membershipRepository
                                 .findByIdAndSchoolIdForUpdate(membershipId, schoolId)
@@ -150,7 +190,7 @@ public class SchoolMembershipService {
                         Long membershipId,
                         Long requesterId) {
 
-                getActiveSchool(schoolId);
+                getActiveSchoolForUpdate(schoolId);
 
                 SchoolMembership membership = membershipRepository
                                 .findByIdAndSchoolIdForUpdate(membershipId, schoolId)
@@ -255,6 +295,28 @@ public class SchoolMembershipService {
                                 .stream()
                                 .map(InvitationResponse::new)
                                 .toList();
+        }
+
+        @Transactional(readOnly = true)
+        public Page<InvitationResponse> getMyInvitationsPage(
+                        Long userId,
+                        int page,
+                        int size) {
+
+                validatePage(page, size);
+
+                Pageable pageable = PageRequest.of(
+                                page,
+                                Math.min(size, 100),
+                                Sort.by(Sort.Direction.DESC, "createdAt")
+                                                .and(Sort.by(Sort.Direction.DESC, "id")));
+
+                return membershipRepository
+                                .findAllByUser_IdAndStatus(
+                                                userId,
+                                                MembershipStatus.INVITED,
+                                                pageable)
+                                .map(InvitationResponse::new);
         }
 
         private School getActiveSchool(Long schoolId) {

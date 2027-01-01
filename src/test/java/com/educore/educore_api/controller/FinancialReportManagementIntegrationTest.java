@@ -304,6 +304,81 @@ class FinancialReportManagementIntegrationTest {
                 .andExpect(jsonPath("$.length()").value(0));
     }
 
+
+    @Test
+    void classSummaryPaginationReturnsPageMetadataAndTotals()
+            throws Exception {
+
+        recordPayment("600.00", "CASH", LocalDate.now());
+
+        mockMvc.perform(get(reportsUrl() + "/classes/page")
+                .param("academicYearId", academicYearId.toString())
+                .param("page", "0")
+                .param("size", "1")
+                .with(adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].classId").value(classId))
+                .andExpect(jsonPath("$.content[0].totalAmountDue").value(1500.00))
+                .andExpect(jsonPath("$.content[0].collectedInPeriod").value(600.00))
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.totalPages").value(1))
+                .andExpect(jsonPath("$.number").value(0))
+                .andExpect(jsonPath("$.size").value(1));
+    }
+
+    @Test
+    void outstandingReportPaginationReturnsAggregatedStudentBalances()
+            throws Exception {
+
+        recordPayment("400.00", "CASH", LocalDate.now());
+
+        mockMvc.perform(get(reportsUrl() + "/students/outstanding/page")
+                .param("academicYearId", academicYearId.toString())
+                .param("classId", classId.toString())
+                .param("page", "0")
+                .param("size", "1")
+                .with(adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].studentId").value(studentId))
+                .andExpect(jsonPath("$.content[0].totalAmountDue").value(1500.00))
+                .andExpect(jsonPath("$.content[0].totalPaid").value(400.00))
+                .andExpect(jsonPath("$.content[0].outstandingBalance").value(1100.00))
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.number").value(0));
+    }
+
+    @Test
+    void overdueReportPaginationReturnsOnlyUnpaidOverdueAssignments()
+            throws Exception {
+
+        jdbcTemplate.update("""
+                UPDATE fee_structures
+                SET due_date = ?
+                WHERE id = ?
+                """, LocalDate.now().minusDays(10), feeStructureId);
+
+        recordPayment("400.00", "CASH", LocalDate.now());
+
+        mockMvc.perform(get(reportsUrl() + "/overdue/page")
+                .param("academicYearId", academicYearId.toString())
+                .param("classId", classId.toString())
+                .param("asOf", LocalDate.now().toString())
+                .param("page", "0")
+                .param("size", "1")
+                .with(adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].assignmentId").value(assignmentId))
+                .andExpect(jsonPath("$.content[0].amountDue").value(1500.00))
+                .andExpect(jsonPath("$.content[0].totalPaid").value(400.00))
+                .andExpect(jsonPath("$.content[0].outstandingBalance").value(1100.00))
+                .andExpect(jsonPath("$.content[0].daysOverdue").value(10))
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.number").value(0));
+    }
+
     @Test
     void userWithoutSchoolMembershipCannotAccessFinancialReports()
             throws Exception {

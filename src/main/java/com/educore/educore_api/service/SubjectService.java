@@ -3,6 +3,10 @@ package com.educore.educore_api.service;
 import java.util.List;
 import java.util.Locale;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,18 +25,27 @@ public class SubjectService {
     private final SchoolRepository schoolRepository;
     private final SchoolMembershipRepository membershipRepository;
     private final SchoolClassRepository classRepository;
+    private final AssessmentRepository assessmentRepository;
+    private final TimetableEntryRepository timetableRepository;
+    private final StudentReportCardSubjectRepository reportCardSubjectRepository;
 
     public SubjectService(
             SubjectRepository subjectRepository,
             ClassSubjectRepository classSubjectRepository,
             SchoolRepository schoolRepository,
             SchoolMembershipRepository membershipRepository,
-            SchoolClassRepository classRepository) {
+            SchoolClassRepository classRepository,
+            AssessmentRepository assessmentRepository,
+            TimetableEntryRepository timetableRepository,
+            StudentReportCardSubjectRepository reportCardSubjectRepository) {
         this.subjectRepository = subjectRepository;
         this.classSubjectRepository = classSubjectRepository;
         this.schoolRepository = schoolRepository;
         this.membershipRepository = membershipRepository;
         this.classRepository = classRepository;
+        this.assessmentRepository = assessmentRepository;
+        this.timetableRepository = timetableRepository;
+        this.reportCardSubjectRepository = reportCardSubjectRepository;
     }
 
     @Transactional
@@ -40,6 +53,7 @@ public class SubjectService {
             Long schoolId, Long requesterId, boolean platformAdmin,
             CreateSubjectRequest request) {
 
+        lockSchool(schoolId);
         School school = getActiveSchool(schoolId);
         authorize(schoolId, requesterId, platformAdmin);
 
@@ -74,6 +88,42 @@ public class SubjectService {
     }
 
     @Transactional(readOnly = true)
+    public Page<SubjectResponse> getSubjectsPage(
+            Long schoolId, Long requesterId, boolean platformAdmin,
+            Pageable pageable) {
+
+        getActiveSchool(schoolId);
+        authorize(schoolId, requesterId, platformAdmin);
+        Pageable safePage = PageRequest.of(
+            Math.max(0, pageable.getPageNumber()),
+            Math.min(Math.max(1, pageable.getPageSize()), 100),
+            Sort.by(Sort.Order.asc("name"), Sort.Order.asc("id")));
+
+        return subjectRepository.findAllBySchool_Id(schoolId, safePage)
+            .map(SubjectResponse::new);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<ClassSubjectResponse> getClassSubjectsPage(
+            Long schoolId, Long classId, Long requesterId,
+            boolean platformAdmin, Pageable pageable) {
+
+        getActiveSchool(schoolId);
+        authorize(schoolId, requesterId, platformAdmin);
+        classRepository.findByIdAndSchool_Id(classId, schoolId)
+            .orElseThrow(() -> new ResponseStatusException(
+                HttpStatus.NOT_FOUND, "Class not found in this school."));
+
+        Pageable safePage = PageRequest.of(
+            Math.max(0, pageable.getPageNumber()),
+            Math.min(Math.max(1, pageable.getPageSize()), 100),
+            Sort.by(Sort.Order.asc("subject.name"), Sort.Order.asc("id")));
+
+        return classSubjectRepository.findAllBySchoolClass_Id(classId, safePage)
+            .map(ClassSubjectResponse::new);
+    }
+
+    @Transactional(readOnly = true)
     public SubjectResponse getSubject(
             Long schoolId, Long subjectId,
             Long requesterId, boolean platformAdmin) {
@@ -89,6 +139,7 @@ public class SubjectService {
             Long schoolId, Long subjectId, Long requesterId,
             boolean platformAdmin, UpdateSubjectRequest request) {
 
+        lockSchool(schoolId);
         getActiveSchool(schoolId);
         authorize(schoolId, requesterId, platformAdmin);
 
@@ -120,10 +171,20 @@ public class SubjectService {
             Long schoolId, Long subjectId,
             Long requesterId, boolean platformAdmin) {
 
+        lockSchool(schoolId);
         getActiveSchool(schoolId);
         authorize(schoolId, requesterId, platformAdmin);
 
-        subjectRepository.delete(findSubject(subjectId, schoolId));
+        Subject subject = findSubject(subjectId, schoolId);
+
+        if (classSubjectRepository.existsBySubject_Id(subjectId)
+                || reportCardSubjectRepository.existsBySubject_Id(subjectId)) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "A subject assigned to classes or referenced by report cards cannot be deleted.");
+        }
+
+        subjectRepository.delete(subject);
     }
 
     @Transactional
@@ -189,7 +250,22 @@ public class SubjectService {
             .orElseThrow(() -> new ResponseStatusException(
                 HttpStatus.NOT_FOUND, "Class subject assignment not found."));
 
+        Long classSubjectId = assignment.getId();
+
+        if (assessmentRepository.existsByClassSubject_Id(classSubjectId)
+                || timetableRepository.existsByClassSubject_Id(classSubjectId)) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "A class subject with assessments or timetable entries cannot be removed.");
+        }
+
         classSubjectRepository.delete(assignment);
+    }
+
+    private void lockSchool(Long schoolId) {
+        schoolRepository.findByIdForUpdate(schoolId)
+            .orElseThrow(() -> new ResponseStatusException(
+                HttpStatus.NOT_FOUND, "School not found."));
     }
 
     private Subject findSubject(Long subjectId, Long schoolId) {

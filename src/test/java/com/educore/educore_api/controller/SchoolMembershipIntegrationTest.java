@@ -589,6 +589,55 @@ class SchoolMembershipIntegrationTest {
                                 .andExpect(jsonPath("$[0].email").value(adminEmail));
         }
 
+
+        @Test
+        void paginatedMembershipsReturnSortedPagesAndMetadata() throws Exception {
+                for (int i = 0; i < 3; i++) {
+                        Long userId = createUser(
+                                        "Pagination User " + i,
+                                        uniqueEmail("page-user"),
+                                        true);
+                        createMembership(userId, schoolId, "TEACHER", "ACTIVE");
+                }
+
+                mockMvc.perform(get(membershipUrl() + "/page?page=0&size=2")
+                                .with(userJwt(adminId)))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.content.length()").value(2))
+                                .andExpect(jsonPath("$.totalElements").value(4))
+                                .andExpect(jsonPath("$.totalPages").value(2))
+                                .andExpect(jsonPath("$.number").value(0))
+                                .andExpect(jsonPath("$.size").value(2));
+        }
+
+        @Test
+        void paginatedMembershipsCapPageSizeAtOneHundred() throws Exception {
+                mockMvc.perform(get(membershipUrl() + "/page?page=0&size=500")
+                                .with(userJwt(adminId)))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.size").value(100));
+        }
+
+        @Test
+        void teacherCannotAccessPaginatedMemberships() throws Exception {
+                Long teacherId = createUser(
+                                "Pagination Unauthorized Teacher",
+                                uniqueEmail("page-teacher"),
+                                true);
+                createMembership(teacherId, schoolId, "TEACHER", "ACTIVE");
+
+                mockMvc.perform(get(membershipUrl() + "/page")
+                                .with(userJwt(teacherId)))
+                                .andExpect(status().isForbidden());
+        }
+
+        @Test
+        void paginatedMembershipsRejectNegativePage() throws Exception {
+                mockMvc.perform(get(membershipUrl() + "/page?page=-1&size=20")
+                                .with(userJwt(adminId)))
+                                .andExpect(status().isBadRequest());
+        }
+
         private String membershipUrl() {
                 return "/api/schools/" + schoolId + "/memberships";
         }

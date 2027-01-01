@@ -5,6 +5,10 @@ package com.educore.educore_api.service;
 import java.time.LocalTime;
 import java.util.List;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -45,6 +49,7 @@ public class TimetableService {
             Long schoolId, Long classId, Long requesterId,
             boolean platformAdmin, CreateTimetableEntryRequest request) {
 
+        lockSchool(schoolId);
         SchoolClass schoolClass = getAuthorizedClass(
             schoolId, classId, requesterId, platformAdmin);
 
@@ -78,11 +83,41 @@ public class TimetableService {
             .stream().map(TimetableEntryResponse::new).toList();
     }
 
+    @Transactional(readOnly = true)
+    public Page<TimetableEntryResponse> getAllPage(
+            Long schoolId,
+            Long classId,
+            Long requesterId,
+            boolean platformAdmin,
+            int page,
+            int size) {
+
+        getAuthorizedClass(schoolId, classId, requesterId, platformAdmin);
+
+        if (page < 0 || size < 1) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Page must be zero or greater and size must be positive.");
+        }
+
+        Pageable pageable = PageRequest.of(
+                page,
+                Math.min(size, 100),
+                Sort.by(Sort.Direction.ASC, "dayOfWeek")
+                        .and(Sort.by(Sort.Direction.ASC, "startTime"))
+                        .and(Sort.by(Sort.Direction.ASC, "id")));
+
+        return timetableRepository
+                .findAllBySchoolClass_Id(classId, pageable)
+                .map(TimetableEntryResponse::new);
+    }
+
     @Transactional
     public TimetableEntryResponse update(
             Long schoolId, Long classId, Long entryId, Long requesterId,
             boolean platformAdmin, UpdateTimetableEntryRequest request) {
 
+        lockSchool(schoolId);
         getAuthorizedClass(schoolId, classId, requesterId, platformAdmin);
 
         TimetableEntry entry = timetableRepository
@@ -114,6 +149,7 @@ public class TimetableService {
             Long schoolId, Long classId, Long entryId, Long requesterId,
             boolean platformAdmin) {
 
+        lockSchool(schoolId);
         getAuthorizedClass(schoolId, classId, requesterId, platformAdmin);
 
         TimetableEntry entry = timetableRepository
@@ -219,4 +255,11 @@ public class TimetableService {
     private String normalizeRoom(String room) {
         return room == null || room.isBlank() ? null : room.trim();
     }
+
+    private void lockSchool(Long schoolId) {
+        schoolRepository.findByIdForUpdate(schoolId)
+            .orElseThrow(() -> new ResponseStatusException(
+                HttpStatus.NOT_FOUND, "School not found."));
+    }
+
 }

@@ -2,6 +2,8 @@ package com.educore.educore_api.controller;
 
 import java.util.List;
 
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -43,6 +45,16 @@ public class AcademicStructureController {
 
         return ResponseEntity.ok(service.getYears(
                 schoolId, userId(jwt), isPlatformAdmin(jwt)));
+    }
+
+    @GetMapping("/academic-years/page")
+    public ResponseEntity<org.springframework.data.domain.Page<AcademicYearResponse>> getYearsPage(
+            @PathVariable Long schoolId,
+            @PageableDefault(size = 20) Pageable pageable,
+            @AuthenticationPrincipal Jwt jwt) {
+
+        return ResponseEntity.ok(service.getYearsPage(
+                schoolId, userId(jwt), isPlatformAdmin(jwt), pageable));
     }
 
     @PutMapping("/academic-years/{yearId}")
@@ -103,6 +115,17 @@ public class AcademicStructureController {
                 schoolId, yearId, userId(jwt), isPlatformAdmin(jwt)));
     }
 
+    @GetMapping("/academic-years/{yearId}/terms/page")
+    public ResponseEntity<org.springframework.data.domain.Page<AcademicTermResponse>> getTermsPage(
+            @PathVariable Long schoolId,
+            @PathVariable Long yearId,
+            @PageableDefault(size = 20) Pageable pageable,
+            @AuthenticationPrincipal Jwt jwt) {
+
+        return ResponseEntity.ok(service.getTermsPage(
+                schoolId, yearId, userId(jwt), isPlatformAdmin(jwt), pageable));
+    }
+
     @PutMapping("/academic-years/{yearId}/terms/{termId}")
     public ResponseEntity<AcademicTermResponse> updateTerm(
             @PathVariable Long schoolId,
@@ -149,6 +172,16 @@ public class AcademicStructureController {
 
         return ResponseEntity.ok(service.getClasses(
                 schoolId, userId(jwt), isPlatformAdmin(jwt)));
+    }
+
+    @GetMapping("/classes/page")
+    public ResponseEntity<org.springframework.data.domain.Page<SchoolClassResponse>> getClassesPage(
+            @PathVariable Long schoolId,
+            @PageableDefault(size = 20) Pageable pageable,
+            @AuthenticationPrincipal Jwt jwt) {
+
+        return ResponseEntity.ok(service.getClassesPage(
+            schoolId, userId(jwt), isPlatformAdmin(jwt), pageable));
     }
 
     @PutMapping("/classes/{classId}")

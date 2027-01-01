@@ -6,6 +6,7 @@ import java.util.Locale;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.educore.educore_api.entity.School;
 import com.educore.educore_api.exception.DuplicateSchoolEmailException;
@@ -21,6 +22,7 @@ public class SchoolService {
                 this.schoolRepository = schoolRepository;
         }
 
+        @Transactional
         public School registerSchool(String name, String email,
                         String phoneNumber, String address, String region, String town) {
 
@@ -40,16 +42,19 @@ public class SchoolService {
                                                 "Registered school could not be retrieved"));
         }
 
+        @Transactional(readOnly = true)
         public Page<School> getAllSchools(Pageable pageable) {
                 return schoolRepository.findAll(pageable);
         }
 
+        @Transactional(readOnly = true)
         public School getSchoolById(Long id) {
                 return schoolRepository.findById(id)
                                 .orElseThrow(() -> new SchoolNotFoundException(
                                                 "School with ID " + id + " was not found"));
         }
 
+        @Transactional
         public School updateSchool(Long id, String name, String email,
                         String phoneNumber, String address, String region, String town) {
 
@@ -73,6 +78,7 @@ public class SchoolService {
                 return schoolRepository.save(school);
         }
 
+        @Transactional
         public void deleteSchool(Long id) {
 
                 School school = schoolRepository.findById(id)
@@ -82,6 +88,7 @@ public class SchoolService {
                 schoolRepository.delete(school);
         }
 
+        @Transactional(readOnly = true)
         public Page<School> searchSchools(String keyword, Pageable pageable) {
 
                 return schoolRepository

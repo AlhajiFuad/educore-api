@@ -5,6 +5,10 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -99,6 +103,50 @@ public class StudentFeeAssignmentService {
                                 .stream()
                                 .map(StudentFeeAssignmentResponse::new)
                                 .toList();
+        }
+
+        @Transactional(readOnly = true)
+        public Page<StudentFeeAssignmentResponse> getAllPage(
+                        Long schoolId, Long requesterId, boolean platformAdmin,
+                        Pageable pageable) {
+
+                getSchool(schoolId);
+                authorize(schoolId, requesterId, platformAdmin);
+
+                return repository.findAllByEnrollment_Student_School_Id(
+                                schoolId, assignmentPageable(pageable))
+                                .map(StudentFeeAssignmentResponse::new);
+        }
+
+        @Transactional(readOnly = true)
+        public Page<StudentFeeAssignmentResponse> getByStudentPage(
+                        Long schoolId, Long studentId, Long requesterId,
+                        boolean platformAdmin, Pageable pageable) {
+
+                getSchool(schoolId);
+                authorize(schoolId, requesterId, platformAdmin);
+
+                boolean enrolledInSchool = enrollmentRepository
+                                .findAllByStudent_IdOrderByEnrolledAtDesc(studentId)
+                                .stream()
+                                .anyMatch(e -> e.getStudent().getSchool().getId().equals(schoolId));
+
+                if (!enrolledInSchool) {
+                        throw new ResponseStatusException(
+                                        HttpStatus.NOT_FOUND, "Student not found in this school.");
+                }
+
+                return repository.findAllByEnrollment_Student_IdAndEnrollment_Student_School_Id(
+                                studentId, schoolId, assignmentPageable(pageable))
+                                .map(StudentFeeAssignmentResponse::new);
+        }
+
+        private Pageable assignmentPageable(Pageable pageable) {
+                return PageRequest.of(
+                                pageable.getPageNumber(),
+                                Math.min(pageable.getPageSize(), 100),
+                                Sort.by(Sort.Direction.DESC, "createdAt")
+                                                .and(Sort.by(Sort.Direction.DESC, "id")));
         }
 
         @Transactional(readOnly = true)

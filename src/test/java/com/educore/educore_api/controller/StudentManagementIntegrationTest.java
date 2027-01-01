@@ -139,6 +139,57 @@ class StudentManagementIntegrationTest {
                 .with(userJwt(adminId)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].academicYearName").value("2026/2027"));
+
+        mockMvc.perform(get(studentsUrl() + "/" + profileId + "/enrollments/page")
+                .param("page", "0")
+                .param("size", "1")
+                .with(userJwt(adminId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].academicYearName")
+                        .value("2026/2027"))
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.size").value(1));
+    }
+
+    @Test
+    void paginatedStudentListReturnsSortedPagesAndCapsPageSize() throws Exception {
+        createStudent("STU-B-002");
+
+        Long secondStudentUserId = createUser(
+                "Another Student", "another-student-" + UUID.randomUUID() + "@example.com");
+        Long secondStudentMembershipId = createMembership(
+                secondStudentUserId, "STUDENT", "ACTIVE");
+
+        mockMvc.perform(post(studentsUrl())
+                .with(userJwt(adminId))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {
+                            "membershipId": %d,
+                            "admissionNumber": "STU-A-001"
+                        }
+                        """.formatted(secondStudentMembershipId)))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(get(studentsUrl() + "/page")
+                .param("page", "0")
+                .param("size", "1")
+                .with(userJwt(adminId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].admissionNumber").value("STU-A-001"))
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.totalPages").value(2))
+                .andExpect(jsonPath("$.size").value(1));
+
+        mockMvc.perform(get(studentsUrl() + "/page")
+                .param("page", "0")
+                .param("size", "500")
+                .with(userJwt(adminId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.size").value(100))
+                .andExpect(jsonPath("$.totalElements").value(2));
     }
 
     @Test
@@ -211,6 +262,55 @@ class StudentManagementIntegrationTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(body))
                 .andExpect(status().isConflict());
+    }
+
+    @Test
+    void administratorCanDeleteStudentWithoutEnrollmentHistory() throws Exception {
+        Long profileId = createStudent("STU-DELETE-001");
+
+        mockMvc.perform(delete(studentsUrl() + "/" + profileId)
+                .with(userJwt(adminId)))
+                .andExpect(status().isNoContent());
+
+        Integer remainingProfiles = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM student_profiles WHERE id = ?",
+                Integer.class,
+                profileId);
+
+        org.junit.jupiter.api.Assertions.assertEquals(0, remainingProfiles);
+    }
+
+    @Test
+    void studentWithEnrollmentHistoryCannotBeDeleted() throws Exception {
+        Long profileId = createStudent("STU-DELETE-002");
+
+        mockMvc.perform(post(studentsUrl() + "/" + profileId + "/enrollments")
+                .with(userJwt(adminId))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {
+                            "academicYearId": %d,
+                            "classId": %d
+                        }
+                        """.formatted(academicYearId, classId)))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(delete(studentsUrl() + "/" + profileId)
+                .with(userJwt(adminId)))
+                .andExpect(status().isConflict());
+
+        Integer remainingProfiles = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM student_profiles WHERE id = ?",
+                Integer.class,
+                profileId);
+
+        Integer remainingEnrollments = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM student_enrollments WHERE student_id = ?",
+                Integer.class,
+                profileId);
+
+        org.junit.jupiter.api.Assertions.assertEquals(1, remainingProfiles);
+        org.junit.jupiter.api.Assertions.assertEquals(1, remainingEnrollments);
     }
 
     private Long createStudent(String admissionNumber) throws Exception {

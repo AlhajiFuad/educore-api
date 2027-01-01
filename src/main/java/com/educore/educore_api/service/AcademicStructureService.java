@@ -3,6 +3,10 @@ package com.educore.educore_api.service;
 import java.time.LocalDate;
 import java.util.List;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,6 +26,10 @@ public class AcademicStructureService {
     private final AcademicTermRepository termRepository;
     private final SchoolClassRepository classRepository;
     private final TeacherProfileRepository teacherRepository;
+    private final StudentEnrollmentRepository enrollmentRepository;
+    private final FeeStructureRepository feeStructureRepository;
+    private final ClassSubjectRepository classSubjectRepository;
+    private final StudentReportCardRepository reportCardRepository;
 
     public AcademicStructureService(
             SchoolRepository schoolRepository,
@@ -29,13 +37,21 @@ public class AcademicStructureService {
             AcademicYearRepository yearRepository,
             AcademicTermRepository termRepository,
             SchoolClassRepository classRepository,
-            TeacherProfileRepository teacherRepository) {
+            TeacherProfileRepository teacherRepository,
+            StudentEnrollmentRepository enrollmentRepository,
+            FeeStructureRepository feeStructureRepository,
+            ClassSubjectRepository classSubjectRepository,
+            StudentReportCardRepository reportCardRepository) {
         this.schoolRepository = schoolRepository;
         this.membershipRepository = membershipRepository;
         this.yearRepository = yearRepository;
         this.termRepository = termRepository;
         this.classRepository = classRepository;
         this.teacherRepository = teacherRepository;
+        this.enrollmentRepository = enrollmentRepository;
+        this.feeStructureRepository = feeStructureRepository;
+        this.classSubjectRepository = classSubjectRepository;
+        this.reportCardRepository = reportCardRepository;
     }
 
     // ACADEMIC YEARS
@@ -46,6 +62,8 @@ public class AcademicStructureService {
             CreateAcademicYearRequest request) {
 
         authorize(schoolId, userId, platformAdmin);
+
+        lockSchool(schoolId);
         validateDates(request.startDate(), request.endDate());
 
         AcademicYear year = new AcademicYear(
@@ -67,12 +85,29 @@ public class AcademicStructureService {
                 .stream().map(AcademicYearResponse::new).toList();
     }
 
+    @Transactional(readOnly = true)
+    public Page<AcademicYearResponse> getYearsPage(
+            Long schoolId, Long userId, boolean platformAdmin,
+            Pageable pageable) {
+
+        authorize(schoolId, userId, platformAdmin);
+        Pageable safePage = PageRequest.of(
+                Math.max(0, pageable.getPageNumber()),
+                Math.min(Math.max(1, pageable.getPageSize()), 100),
+                Sort.by(Sort.Order.desc("startDate"), Sort.Order.desc("id")));
+
+        return yearRepository.findAllBySchool_Id(schoolId, safePage)
+                .map(AcademicYearResponse::new);
+    }
+
     @Transactional
     public AcademicYearResponse updateYear(
             Long schoolId, Long yearId, Long userId,
             boolean platformAdmin, UpdateAcademicYearRequest request) {
 
         authorize(schoolId, userId, platformAdmin);
+
+        lockSchool(schoolId);
         validateDates(request.startDate(), request.endDate());
 
         AcademicYear year = getYear(schoolId, yearId);
@@ -89,6 +124,11 @@ public class AcademicStructureService {
             boolean platformAdmin) {
 
         authorize(schoolId, userId, platformAdmin);
+
+        lockSchool(schoolId);
+
+        schoolRepository.findByIdForUpdate(schoolId)
+                .orElseThrow(() -> notFound("School not found."));
 
         AcademicYear year = getYear(schoolId, yearId);
 
@@ -109,12 +149,23 @@ public class AcademicStructureService {
             boolean platformAdmin) {
 
         authorize(schoolId, userId, platformAdmin);
+
+        lockSchool(schoolId);
         AcademicYear year = getYear(schoolId, yearId);
 
         if (year.isActive()) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
                     "Deactivate the academic year before deleting it.");
+        }
+
+        if (termRepository.existsByAcademicYear_Id(yearId)
+                || classRepository.existsByAcademicYear_Id(yearId)
+                || enrollmentRepository.existsByAcademicYear_Id(yearId)
+                || feeStructureRepository.existsByAcademicYear_Id(yearId)) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "An academic year with terms, classes, enrollments or fee structures cannot be deleted.");
         }
 
         yearRepository.delete(year);
@@ -128,6 +179,8 @@ public class AcademicStructureService {
             boolean platformAdmin, CreateAcademicTermRequest request) {
 
         authorize(schoolId, userId, platformAdmin);
+
+        lockSchool(schoolId);
 
         AcademicYear year = getYear(schoolId, yearId);
         validateTermDates(year, request.startDate(), request.endDate());
@@ -152,6 +205,22 @@ public class AcademicStructureService {
                 .stream().map(AcademicTermResponse::new).toList();
     }
 
+    @Transactional(readOnly = true)
+    public Page<AcademicTermResponse> getTermsPage(
+            Long schoolId, Long yearId, Long userId,
+            boolean platformAdmin, Pageable pageable) {
+
+        authorize(schoolId, userId, platformAdmin);
+        getYear(schoolId, yearId);
+        Pageable safePage = PageRequest.of(
+                Math.max(0, pageable.getPageNumber()),
+                Math.min(Math.max(1, pageable.getPageSize()), 100),
+                Sort.by(Sort.Order.asc("startDate"), Sort.Order.asc("id")));
+
+        return termRepository.findAllByAcademicYear_Id(yearId, safePage)
+                .map(AcademicTermResponse::new);
+    }
+
     @Transactional
     public AcademicTermResponse updateTerm(
             Long schoolId, Long yearId, Long termId,
@@ -159,6 +228,8 @@ public class AcademicStructureService {
             UpdateAcademicTermRequest request) {
 
         authorize(schoolId, userId, platformAdmin);
+
+        lockSchool(schoolId);
 
         AcademicYear year = getYear(schoolId, yearId);
         validateTermDates(year, request.startDate(), request.endDate());
@@ -180,11 +251,19 @@ public class AcademicStructureService {
             Long userId, boolean platformAdmin) {
 
         authorize(schoolId, userId, platformAdmin);
+
+        lockSchool(schoolId);
         getYear(schoolId, yearId);
 
         AcademicTerm term = termRepository
                 .findByIdAndAcademicYear_Id(termId, yearId)
                 .orElseThrow(() -> notFound("Academic term not found."));
+
+        if (reportCardRepository.existsByAcademicTerm_Id(termId)) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "An academic term with report cards cannot be deleted.");
+        }
 
         termRepository.delete(term);
     }
@@ -197,6 +276,8 @@ public class AcademicStructureService {
             CreateSchoolClassRequest request) {
 
         authorize(schoolId, userId, platformAdmin);
+
+        lockSchool(schoolId);
 
         AcademicYear year = getYear(schoolId, request.academicYearId());
 
@@ -220,12 +301,30 @@ public class AcademicStructureService {
                 .stream().map(SchoolClassResponse::new).toList();
     }
 
+    @Transactional(readOnly = true)
+    public Page<SchoolClassResponse> getClassesPage(
+            Long schoolId, Long userId, boolean platformAdmin,
+            Pageable pageable) {
+
+        authorize(schoolId, userId, platformAdmin);
+        Pageable safePage = PageRequest.of(
+            Math.max(0, pageable.getPageNumber()),
+            Math.min(Math.max(1, pageable.getPageSize()), 100),
+            Sort.by(Sort.Order.asc("level"), Sort.Order.asc("name"),
+                    Sort.Order.asc("id")));
+
+        return classRepository.findAllBySchool_Id(schoolId, safePage)
+            .map(SchoolClassResponse::new);
+    }
+
     @Transactional
     public SchoolClassResponse updateClass(
             Long schoolId, Long classId, Long userId,
             boolean platformAdmin, UpdateSchoolClassRequest request) {
 
         authorize(schoolId, userId, platformAdmin);
+
+        lockSchool(schoolId);
 
         SchoolClass schoolClass = getClass(schoolId, classId);
         schoolClass.setName(request.name().trim());
@@ -241,6 +340,8 @@ public class AcademicStructureService {
             boolean platformAdmin, AssignClassTeacherRequest request) {
 
         authorize(schoolId, userId, platformAdmin);
+
+        lockSchool(schoolId);
 
         SchoolClass schoolClass = getClass(schoolId, classId);
 
@@ -268,6 +369,8 @@ public class AcademicStructureService {
 
         authorize(schoolId, userId, platformAdmin);
 
+        lockSchool(schoolId);
+
         SchoolClass schoolClass = getClass(schoolId, classId);
         schoolClass.setClassTeacher(null);
         classRepository.save(schoolClass);
@@ -279,10 +382,35 @@ public class AcademicStructureService {
             boolean platformAdmin) {
 
         authorize(schoolId, userId, platformAdmin);
+
+        lockSchool(schoolId);
+        getClass(schoolId, classId);
+
+        if (enrollmentRepository.existsBySchoolClass_Id(classId)
+                || classSubjectRepository.existsBySchoolClass_Id(classId)
+                || feeStructureRepository.existsBySchoolClass_Id(classId)) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "A class with enrollments, subject assignments or fee structures cannot be deleted.");
+        }
+
         classRepository.delete(getClass(schoolId, classId));
     }
 
     // HELPERS
+
+    private School lockSchool(Long schoolId) {
+        School school = schoolRepository.findByIdForUpdate(schoolId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "School not found."));
+
+        if (school.getOnboardingStatus() != SchoolOnboardingStatus.ACTIVE) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "This school is not active.");
+        }
+
+        return school;
+    }
 
     private School getSchool(Long schoolId) {
         School school = schoolRepository.findById(schoolId)

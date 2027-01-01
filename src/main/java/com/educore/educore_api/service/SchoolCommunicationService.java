@@ -4,6 +4,10 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,16 +25,19 @@ public class SchoolCommunicationService {
     private final SchoolMembershipRepository membershipRepository;
     private final SchoolCalendarEventRepository eventRepository;
     private final SchoolAnnouncementRepository announcementRepository;
+    private final NotificationService notificationService;
 
     public SchoolCommunicationService(
             SchoolRepository schoolRepository,
             SchoolMembershipRepository membershipRepository,
             SchoolCalendarEventRepository eventRepository,
-            SchoolAnnouncementRepository announcementRepository) {
+            SchoolAnnouncementRepository announcementRepository,
+            NotificationService notificationService) {
         this.schoolRepository = schoolRepository;
         this.membershipRepository = membershipRepository;
         this.eventRepository = eventRepository;
         this.announcementRepository = announcementRepository;
+        this.notificationService = notificationService;
     }
 
     // CALENDAR EVENTS
@@ -91,6 +98,40 @@ public class SchoolCommunicationService {
         }
 
         return events.stream().map(CalendarEventResponse::new).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public Page<CalendarEventResponse> getEventsPage(
+            Long schoolId, Long userId, boolean platformAdmin,
+            LocalDateTime from, LocalDateTime to,
+            CalendarEventType eventType, Pageable pageable) {
+
+        authorizeMember(schoolId, userId, platformAdmin);
+        validateEventDates(from, to);
+
+        Pageable safePage = PageRequest.of(
+            Math.max(0, pageable.getPageNumber()),
+            Math.min(Math.max(1, pageable.getPageSize()), 100),
+            Sort.by(Sort.Order.asc("startAt"), Sort.Order.asc("id")));
+
+        boolean admin = platformAdmin || isAdmin(schoolId, userId);
+        Page<SchoolCalendarEvent> result;
+
+        if (admin) {
+            result = eventType == null
+                ? eventRepository.findAllBySchool_IdAndStartAtLessThanEqualAndEndAtGreaterThanEqual(
+                    schoolId, to, from, safePage)
+                : eventRepository.findAllBySchool_IdAndEventTypeAndStartAtLessThanEqualAndEndAtGreaterThanEqual(
+                    schoolId, eventType, to, from, safePage);
+        } else {
+            result = eventType == null
+                ? eventRepository.findAllBySchool_IdAndPublishedTrueAndStartAtLessThanEqualAndEndAtGreaterThanEqual(
+                    schoolId, to, from, safePage)
+                : eventRepository.findAllBySchool_IdAndPublishedTrueAndEventTypeAndStartAtLessThanEqualAndEndAtGreaterThanEqual(
+                    schoolId, eventType, to, from, safePage);
+        }
+
+        return result.map(CalendarEventResponse::new);
     }
 
     @Transactional
@@ -193,6 +234,31 @@ public class SchoolCommunicationService {
                 .map(AnnouncementResponse::new).toList();
     }
 
+    @Transactional(readOnly = true)
+    public Page<AnnouncementResponse> getAnnouncementsPage(
+            Long schoolId, Long userId, boolean platformAdmin,
+            Pageable pageable) {
+
+        authorizeMember(schoolId, userId, platformAdmin);
+
+        Pageable safePage = PageRequest.of(
+            Math.max(0, pageable.getPageNumber()),
+            Math.min(Math.max(1, pageable.getPageSize()), 100),
+            Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id")));
+
+        Page<SchoolAnnouncement> result;
+
+        if (platformAdmin || isAdmin(schoolId, userId)) {
+            result = announcementRepository.findAllBySchool_Id(
+                schoolId, safePage);
+        } else {
+            result = announcementRepository.findVisibleAnnouncements(
+                schoolId, LocalDateTime.now(), safePage);
+        }
+
+        return result.map(AnnouncementResponse::new);
+    }
+
     @Transactional
     public AnnouncementResponse updateAnnouncement(
             Long schoolId, Long announcementId, Long userId,
@@ -227,8 +293,19 @@ public class SchoolCommunicationService {
 
         announcement.setPublished(published);
 
-        return new AnnouncementResponse(
-                announcementRepository.save(announcement));
+        SchoolAnnouncement saved = announcementRepository.save(announcement);
+
+        if (published
+                && (saved.getPublishAt() == null
+                    || !saved.getPublishAt().isAfter(LocalDateTime.now()))) {
+            notificationService.notifySchoolStudentsAndParents(
+                schoolId,
+                NotificationType.ANNOUNCEMENT,
+                "New school announcement",
+                saved.getTitle());
+        }
+
+        return new AnnouncementResponse(saved);
     }
 
     @Transactional
@@ -293,7 +370,7 @@ public class SchoolCommunicationService {
     }
 
     private SchoolCalendarEvent getEvent(Long schoolId, Long eventId) {
-        return eventRepository.findByIdAndSchool_Id(eventId, schoolId)
+        return eventRepository.findByIdAndSchool_IdForUpdate(eventId, schoolId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Calendar event not found."));
     }
@@ -301,7 +378,7 @@ public class SchoolCommunicationService {
     private SchoolAnnouncement getAnnouncement(
             Long schoolId, Long announcementId) {
         return announcementRepository
-                .findByIdAndSchool_Id(announcementId, schoolId)
+                .findByIdAndSchool_IdForUpdate(announcementId, schoolId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Announcement not found."));
     }

@@ -4,6 +4,10 @@ package com.educore.educore_api.controller;
 import java.time.LocalDate;
 import java.util.List;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -50,6 +54,25 @@ public class AttendanceController {
 
         return ResponseEntity.ok(attendanceService.getAttendance(
             schoolId, classId, date, userId(jwt), isPlatformAdmin(jwt)));
+    }
+
+    @GetMapping("/page")
+    public ResponseEntity<Page<AttendanceResponse>> getPage(
+            @PathVariable Long schoolId,
+            @PathVariable Long classId,
+            @RequestParam
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+            LocalDate date,
+            @PageableDefault(
+                    size = 20,
+                    sort = "studentEnrollment.student.admissionNumber")
+            Pageable pageable,
+            @AuthenticationPrincipal Jwt jwt) {
+
+        return ResponseEntity.ok(attendanceService.getAttendancePage(
+                schoolId, classId, date, userId(jwt),
+                isPlatformAdmin(jwt),
+                pageable.getPageNumber(), pageable.getPageSize()));
     }
 
     @PutMapping("/{attendanceId}")

@@ -340,6 +340,95 @@ class AcademicStructureIntegrationTest {
                 .andExpect(status().isForbidden());
     }
 
+
+    @Test
+    void paginatedAcademicYearsReturnMetadataAndNewestFirst() throws Exception {
+        createAcademicYear("2024/2025");
+        createAcademicYear("2025/2026");
+        createAcademicYear("2026/2027");
+
+        mockMvc.perform(get(yearsUrl() + "/page")
+                .with(userJwt(adminId))
+                .param("page", "0").param("size", "2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(2))
+                .andExpect(jsonPath("$.content[0].name").value("2026/2027"))
+                .andExpect(jsonPath("$.content[1].name").value("2025/2026"))
+                .andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.totalPages").value(2))
+                .andExpect(jsonPath("$.number").value(0));
+    }
+
+    @Test
+    void paginatedAcademicTermsReturnMetadataAndChronologicalOrder() throws Exception {
+        Long yearId = createAcademicYear("2026/2027");
+
+        jdbcTemplate.update("""
+                INSERT INTO academic_terms (
+                    academic_year_id, name, start_date, end_date
+                ) VALUES (?, ?, ?, ?)
+                """, yearId, "Third Term",
+                java.sql.Date.valueOf("2027-04-01"),
+                java.sql.Date.valueOf("2027-07-31"));
+        jdbcTemplate.update("""
+                INSERT INTO academic_terms (
+                    academic_year_id, name, start_date, end_date
+                ) VALUES (?, ?, ?, ?)
+                """, yearId, "First Term",
+                java.sql.Date.valueOf("2026-09-01"),
+                java.sql.Date.valueOf("2026-12-15"));
+        jdbcTemplate.update("""
+                INSERT INTO academic_terms (
+                    academic_year_id, name, start_date, end_date
+                ) VALUES (?, ?, ?, ?)
+                """, yearId, "Second Term",
+                java.sql.Date.valueOf("2027-01-05"),
+                java.sql.Date.valueOf("2027-03-31"));
+
+        mockMvc.perform(get(yearsUrl() + "/" + yearId + "/terms/page")
+                .with(userJwt(adminId))
+                .param("page", "0").param("size", "2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(2))
+                .andExpect(jsonPath("$.content[0].name").value("First Term"))
+                .andExpect(jsonPath("$.content[1].name").value("Second Term"))
+                .andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.totalPages").value(2))
+                .andExpect(jsonPath("$.number").value(0));
+    }
+
+    @Test
+    void paginatedClassesReturnPageMetadata() throws Exception {
+        Long yearId = createAcademicYear("2026/2027");
+
+        jdbcTemplate.update("""
+                INSERT INTO school_classes (
+                    school_id, academic_year_id, name, level, stream
+                ) VALUES (?, ?, ?, ?, ?)
+                """, schoolId, yearId, "Primary 3", "Primary", "A");
+
+        jdbcTemplate.update("""
+                INSERT INTO school_classes (
+                    school_id, academic_year_id, name, level, stream
+                ) VALUES (?, ?, ?, ?, ?)
+                """, schoolId, yearId, "Primary 1", "Primary", "A");
+
+        jdbcTemplate.update("""
+                INSERT INTO school_classes (
+                    school_id, academic_year_id, name, level, stream
+                ) VALUES (?, ?, ?, ?, ?)
+                """, schoolId, yearId, "Primary 2", "Primary", "A");
+
+        mockMvc.perform(get(classesUrl() + "/page")
+                .with(userJwt(adminId))
+                .param("page", "0").param("size", "2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(2))
+                .andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.totalPages").value(2))
+                .andExpect(jsonPath("$.number").value(0));
+    }
+
     private Long createAcademicYear(String name) {
 
         return jdbcTemplate.queryForObject("""

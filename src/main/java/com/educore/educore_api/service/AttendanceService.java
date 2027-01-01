@@ -6,6 +6,10 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,6 +29,7 @@ public class AttendanceService {
     private final SchoolRepository schoolRepository;
     private final SchoolClassRepository classRepository;
     private final UserRepository userRepository;
+    private final NotificationService notificationService;
 
     public AttendanceService(
             AttendanceRepository attendanceRepository,
@@ -32,13 +37,15 @@ public class AttendanceService {
             SchoolMembershipRepository membershipRepository,
             SchoolRepository schoolRepository,
             SchoolClassRepository classRepository,
-            UserRepository userRepository) {
+            UserRepository userRepository,
+            NotificationService notificationService) {
         this.attendanceRepository = attendanceRepository;
         this.enrollmentRepository = enrollmentRepository;
         this.membershipRepository = membershipRepository;
         this.schoolRepository = schoolRepository;
         this.classRepository = classRepository;
         this.userRepository = userRepository;
+        this.notificationService = notificationService;
     }
 
     @Transactional
@@ -50,7 +57,10 @@ public class AttendanceService {
             BulkAttendanceRequest request) {
 
         getActiveSchool(schoolId);
-        SchoolClass schoolClass = findClass(schoolId, classId);
+        SchoolClass schoolClass = classRepository
+            .findByIdAndSchool_IdForUpdate(classId, schoolId)
+            .orElseThrow(() -> new ResponseStatusException(
+                HttpStatus.NOT_FOUND, "Class not found in this school."));
         authorize(schoolId, requesterId, platformAdmin, schoolClass);
 
         Set<Long> enrollmentIds = new HashSet<>();
@@ -100,10 +110,23 @@ public class AttendanceService {
             })
             .toList();
 
-        return attendanceRepository.saveAll(records)
-            .stream()
-            .map(AttendanceResponse::new)
-            .toList();
+        List<AttendanceRecord> saved = attendanceRepository.saveAll(records);
+
+        for (AttendanceRecord record : saved) {
+            if (record.getStatus() == AttendanceStatus.ABSENT
+                    || record.getStatus() == AttendanceStatus.LATE) {
+                StudentProfile student = record.getStudentEnrollment().getStudent();
+                notificationService.notifyStudentAndGuardians(
+                    student,
+                    NotificationType.ATTENDANCE,
+                    "Attendance alert",
+                    student.getAdmissionNumber() + " was marked "
+                        + record.getStatus().name().toLowerCase()
+                        + " on " + record.getAttendanceDate() + ".");
+            }
+        }
+
+        return saved.stream().map(AttendanceResponse::new).toList();
     }
 
     @Transactional(readOnly = true)
@@ -126,6 +149,28 @@ public class AttendanceService {
             .toList();
     }
 
+    @Transactional(readOnly = true)
+    public Page<AttendanceResponse> getAttendancePage(
+            Long schoolId, Long classId, LocalDate date,
+            Long requesterId, boolean platformAdmin, int page, int size) {
+
+        getActiveSchool(schoolId);
+        SchoolClass schoolClass = findClass(schoolId, classId);
+        authorize(schoolId, requesterId, platformAdmin, schoolClass);
+
+        Pageable pageable = PageRequest.of(
+                Math.max(page, 0),
+                Math.min(Math.max(size, 1), 100),
+                Sort.by(
+                        Sort.Order.asc("studentEnrollment.student.admissionNumber"),
+                        Sort.Order.asc("id")));
+
+        return attendanceRepository
+                .findAllByStudentEnrollment_SchoolClass_IdAndAttendanceDate(
+                        classId, date, pageable)
+                .map(AttendanceResponse::new);
+    }
+
     @Transactional
     public AttendanceResponse updateAttendance(
             Long schoolId,
@@ -136,7 +181,10 @@ public class AttendanceService {
             UpdateAttendanceRequest request) {
 
         getActiveSchool(schoolId);
-        SchoolClass schoolClass = findClass(schoolId, classId);
+        SchoolClass schoolClass = classRepository
+            .findByIdAndSchool_IdForUpdate(classId, schoolId)
+            .orElseThrow(() -> new ResponseStatusException(
+                HttpStatus.NOT_FOUND, "Class not found in this school."));
         authorize(schoolId, requesterId, platformAdmin, schoolClass);
 
         AttendanceRecord record = attendanceRepository
@@ -145,9 +193,25 @@ public class AttendanceService {
             .orElseThrow(() -> new ResponseStatusException(
                 HttpStatus.NOT_FOUND, "Attendance record not found."));
 
-        record.setStatus(request.status());
+        AttendanceStatus previousStatus = record.getStatus();
 
-        return new AttendanceResponse(attendanceRepository.save(record));
+        record.setStatus(request.status());
+        AttendanceRecord saved = attendanceRepository.save(record);
+
+        if (previousStatus != saved.getStatus()
+                && (saved.getStatus() == AttendanceStatus.ABSENT
+                    || saved.getStatus() == AttendanceStatus.LATE)) {
+            StudentProfile student = saved.getStudentEnrollment().getStudent();
+            notificationService.notifyStudentAndGuardians(
+                student,
+                NotificationType.ATTENDANCE,
+                "Attendance alert",
+                student.getAdmissionNumber() + " was marked "
+                    + saved.getStatus().name().toLowerCase()
+                    + " on " + saved.getAttendanceDate() + ".");
+        }
+
+        return new AttendanceResponse(saved);
     }
 
     private SchoolClass findClass(Long schoolId, Long classId) {

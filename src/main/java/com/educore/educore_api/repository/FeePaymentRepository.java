@@ -4,6 +4,8 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -28,11 +30,19 @@ public interface FeePaymentRepository
         List<FeePayment> findAllBySchoolIdOrderByPaymentDateDescCreatedAtDesc(
                         Long schoolId);
 
+        Page<FeePayment> findAllBySchoolId(Long schoolId, Pageable pageable);
+
         List<FeePayment> findAllByFeeAssignment_IdAndSchoolIdOrderByPaymentDateDescCreatedAtDesc(
                         Long assignmentId, Long schoolId);
 
+        Page<FeePayment> findAllByFeeAssignment_IdAndSchoolId(
+                        Long assignmentId, Long schoolId, Pageable pageable);
+
         List<FeePayment> findAllByFeeAssignment_Enrollment_Student_IdAndSchoolIdOrderByPaymentDateDescCreatedAtDesc(
                         Long studentId, Long schoolId);
+
+        Page<FeePayment> findAllByFeeAssignment_Enrollment_Student_IdAndSchoolId(
+                        Long studentId, Long schoolId, Pageable pageable);
 
         Optional<FeePayment> findByIdAndSchoolId(Long id, Long schoolId);
 

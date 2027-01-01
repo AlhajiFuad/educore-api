@@ -496,6 +496,72 @@ class AssessmentManagementIntegrationTest {
                 .andExpect(status().isNotFound());
     }
 
+
+    @Test
+    void paginatedAssessmentsReturnMetadataAndEnforceMaximumPageSize()
+            throws Exception {
+
+        createAssessment();
+        createAssessment();
+
+        mockMvc.perform(get(assessmentsUrl() + "/page")
+                .param("page", "0")
+                .param("size", "1")
+                .with(userJwt(adminId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.totalPages").value(2))
+                .andExpect(jsonPath("$.size").value(1))
+                .andExpect(jsonPath("$.number").value(0));
+
+        mockMvc.perform(get(assessmentsUrl() + "/page")
+                .param("page", "0")
+                .param("size", "500")
+                .with(userJwt(adminId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.size").value(100));
+    }
+
+    @Test
+    void paginatedAssessmentScoresReturnMetadataAndRequireClassAccess()
+            throws Exception {
+
+        Long assessmentId = createAssessment();
+
+        mockMvc.perform(post(
+                assessmentsUrl() + "/" + assessmentId + "/scores")
+                .with(userJwt(adminId))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {
+                            "records": [
+                                {
+                                    "enrollmentId": %d,
+                                    "score": 42
+                                }
+                            ]
+                        }
+                        """.formatted(enrollmentId)))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(get(
+                assessmentsUrl() + "/" + assessmentId + "/scores/page")
+                .param("page", "0")
+                .param("size", "1")
+                .with(userJwt(adminId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.size").value(1))
+                .andExpect(jsonPath("$.content[0].score").value(42));
+
+        mockMvc.perform(get(
+                assessmentsUrl() + "/" + assessmentId + "/scores/page")
+                .with(userJwt(outsiderId)))
+                .andExpect(status().isForbidden());
+    }
+
     private Long createAssessment() throws Exception {
         String response = mockMvc.perform(post(assessmentsUrl())
                 .with(userJwt(adminId))

@@ -101,6 +101,41 @@ class MeIntegrationTest {
     }
 
     @Test
+    void userCanViewPaginatedPendingInvitations() throws Exception {
+
+        mockMvc.perform(get("/api/me/invitations/page")
+                .param("page", "0")
+                .param("size", "1")
+                .with(userJwt(userId)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.content.length()").value(1))
+            .andExpect(jsonPath("$.content[0].schoolId").value(schoolId))
+            .andExpect(jsonPath("$.totalElements").value(1))
+            .andExpect(jsonPath("$.totalPages").value(1))
+            .andExpect(jsonPath("$.size").value(1));
+    }
+
+    @Test
+    void invitationPaginationCapsPageSizeAtOneHundred() throws Exception {
+
+        mockMvc.perform(get("/api/me/invitations/page")
+                .param("page", "0")
+                .param("size", "500")
+                .with(userJwt(userId)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.size").value(100));
+    }
+
+    @Test
+    void invitationPaginationRejectsNegativePage() throws Exception {
+
+        mockMvc.perform(get("/api/me/invitations/page")
+                .param("page", "-1")
+                .with(userJwt(userId)))
+            .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void userCannotSeeAnotherUsersInvitations() throws Exception {
 
         Long anotherUserId = createUser(

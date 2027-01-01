@@ -2,6 +2,11 @@ package com.educore.educore_api.service;
 
 import java.util.List;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,7 +47,11 @@ public class StudentGuardianService {
         School school = getActiveSchool(schoolId);
         authorizeAdmin(schoolId, requesterId, platformAdmin);
 
-        StudentProfile student = findStudent(studentId, schoolId);
+        StudentProfile student = studentRepository
+                .findByIdAndSchool_IdForUpdate(studentId, schoolId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Student not found in this school."));
 
         SchoolMembership parent = membershipRepository
                 .findByIdAndSchool_Id(request.parentMembershipId(), schoolId)
@@ -83,6 +92,36 @@ public class StudentGuardianService {
     }
 
     @Transactional(readOnly = true)
+    public Page<StudentGuardianResponse> getGuardiansPage(
+            Long schoolId,
+            Long studentId,
+            Long requesterId,
+            boolean platformAdmin,
+            int page,
+            int size) {
+
+        getActiveSchool(schoolId);
+        authorizeAdmin(schoolId, requesterId, platformAdmin);
+        findStudent(studentId, schoolId);
+
+        if (page < 0 || size < 1) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Page must be zero or greater and size must be positive.");
+        }
+
+        Pageable pageable = PageRequest.of(
+                page,
+                Math.min(size, 100),
+                Sort.by(Sort.Direction.ASC, "createdAt")
+                        .and(Sort.by(Sort.Direction.ASC, "id")));
+
+        return guardianRepository
+                .findAllByStudent_IdAndSchool_Id(studentId, schoolId, pageable)
+                .map(StudentGuardianResponse::new);
+    }
+
+    @Transactional(readOnly = true)
     public List<StudentGuardianResponse> getGuardians(
             Long schoolId,
             Long studentId,
@@ -114,7 +153,7 @@ public class StudentGuardianService {
         authorizeAdmin(schoolId, requesterId, platformAdmin);
 
         StudentGuardian guardian = guardianRepository
-                .findByIdAndStudent_IdAndSchool_Id(
+                .findByIdAndStudent_IdAndSchool_IdForUpdate(
                         guardianId, studentId, schoolId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
@@ -141,7 +180,7 @@ public class StudentGuardianService {
         authorizeAdmin(schoolId, requesterId, platformAdmin);
 
         StudentGuardian guardian = guardianRepository
-                .findByIdAndStudent_IdAndSchool_Id(
+                .findByIdAndStudent_IdAndSchool_IdForUpdate(
                         guardianId, studentId, schoolId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,

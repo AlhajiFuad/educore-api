@@ -43,6 +43,32 @@ public class FeeStructureController {
             schoolId, userId(jwt), isPlatformAdmin(jwt)));
     }
 
+    @GetMapping("/page")
+    public ResponseEntity<org.springframework.data.domain.Page<FeeStructureResponse>>
+            getAllPage(
+                    @PathVariable Long schoolId,
+                    @RequestParam(defaultValue = "0") int page,
+                    @RequestParam(defaultValue = "20") int size,
+                    @AuthenticationPrincipal Jwt jwt) {
+
+        return ResponseEntity.ok(service.getAllPage(
+                schoolId, userId(jwt), isPlatformAdmin(jwt), page, size));
+    }
+
+    @GetMapping("/classes/{classId}/page")
+    public ResponseEntity<org.springframework.data.domain.Page<FeeStructureResponse>>
+            getByClassPage(
+                    @PathVariable Long schoolId,
+                    @PathVariable Long classId,
+                    @RequestParam(defaultValue = "0") int page,
+                    @RequestParam(defaultValue = "20") int size,
+                    @AuthenticationPrincipal Jwt jwt) {
+
+        return ResponseEntity.ok(service.getByClassPage(
+                schoolId, classId, userId(jwt),
+                isPlatformAdmin(jwt), page, size));
+    }
+
     @GetMapping("/classes/{classId}")
     public ResponseEntity<List<FeeStructureResponse>> getByClass(
             @PathVariable Long schoolId,

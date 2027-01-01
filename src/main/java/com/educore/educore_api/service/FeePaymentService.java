@@ -6,6 +6,10 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,17 +27,20 @@ public class FeePaymentService {
     private final StudentFeeAssignmentRepository assignmentRepository;
     private final SchoolRepository schoolRepository;
     private final SchoolMembershipRepository membershipRepository;
+    private final NotificationService notificationService;
 
     public FeePaymentService(
             FeePaymentRepository paymentRepository,
             StudentFeeAssignmentRepository assignmentRepository,
             SchoolRepository schoolRepository,
-            SchoolMembershipRepository membershipRepository) {
+            SchoolMembershipRepository membershipRepository,
+            NotificationService notificationService) {
 
         this.paymentRepository = paymentRepository;
         this.assignmentRepository = assignmentRepository;
         this.schoolRepository = schoolRepository;
         this.membershipRepository = membershipRepository;
+        this.notificationService = notificationService;
     }
 
     @Transactional
@@ -96,7 +103,18 @@ public class FeePaymentService {
                 requesterId
         );
 
-        return new FeePaymentResponse(paymentRepository.save(payment));
+        FeePayment saved = paymentRepository.save(payment);
+        StudentProfile student = assignment.getEnrollment().getStudent();
+
+        notificationService.notifyStudentAndGuardians(
+            student,
+            NotificationType.FEE_PAYMENT,
+            "Fee payment received",
+            "A payment of GHS " + request.amount().toPlainString()
+                + " was received for " + student.getAdmissionNumber()
+                + ". Receipt: " + receiptNumber + ".");
+
+        return new FeePaymentResponse(saved);
     }
 
     @Transactional(readOnly = true)
@@ -113,6 +131,54 @@ public class FeePaymentService {
                 .stream()
                 .map(FeePaymentResponse::new)
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public Page<FeePaymentResponse> getAllPage(
+            Long schoolId, Long requesterId, boolean platformAdmin, Pageable pageable) {
+
+        getSchool(schoolId);
+        authorize(schoolId, requesterId, platformAdmin);
+
+        return paymentRepository.findAllBySchoolId(schoolId, paymentPageable(pageable))
+                .map(FeePaymentResponse::new);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<FeePaymentResponse> getByAssignmentPage(
+            Long schoolId, Long assignmentId, Long requesterId,
+            boolean platformAdmin, Pageable pageable) {
+
+        getSchool(schoolId);
+        authorize(schoolId, requesterId, platformAdmin);
+        getAssignment(assignmentId, schoolId);
+
+        return paymentRepository.findAllByFeeAssignment_IdAndSchoolId(
+                assignmentId, schoolId, paymentPageable(pageable))
+                .map(FeePaymentResponse::new);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<FeePaymentResponse> getByStudentPage(
+            Long schoolId, Long studentId, Long requesterId,
+            boolean platformAdmin, Pageable pageable) {
+
+        getSchool(schoolId);
+        authorize(schoolId, requesterId, platformAdmin);
+
+        return paymentRepository
+                .findAllByFeeAssignment_Enrollment_Student_IdAndSchoolId(
+                        studentId, schoolId, paymentPageable(pageable))
+                .map(FeePaymentResponse::new);
+    }
+
+    private Pageable paymentPageable(Pageable pageable) {
+        return PageRequest.of(
+                pageable.getPageNumber(),
+                Math.min(pageable.getPageSize(), 100),
+                Sort.by(Sort.Direction.DESC, "paymentDate")
+                        .and(Sort.by(Sort.Direction.DESC, "createdAt"))
+                        .and(Sort.by(Sort.Direction.DESC, "id")));
     }
 
     @Transactional(readOnly = true)

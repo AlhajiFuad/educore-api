@@ -23,6 +23,28 @@ public class MeController {
         this.membershipService = membershipService;
     }
 
+    @GetMapping("/invitations/page")
+    public ResponseEntity<org.springframework.data.domain.Page<InvitationResponse>>
+            getMyInvitationsPage(
+                    @AuthenticationPrincipal Jwt jwt,
+                    @org.springframework.web.bind.annotation.RequestParam(
+                            defaultValue = "0") int page,
+                    @org.springframework.web.bind.annotation.RequestParam(
+                            defaultValue = "20") int size) {
+
+        Object userId = jwt.getClaim("userId");
+
+        if (!(userId instanceof Number)) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "Authenticated user ID is missing.");
+        }
+
+        return ResponseEntity.ok(
+                membershipService.getMyInvitationsPage(
+                        ((Number) userId).longValue(), page, size));
+    }
+
     @GetMapping("/invitations")
     public ResponseEntity<List<InvitationResponse>> getMyInvitations(
             @AuthenticationPrincipal Jwt jwt) {

@@ -188,6 +188,52 @@ class FeeStructureManagementIntegrationTest {
     }
 
     @Test
+    void schoolAdminCanRetrievePaginatedFeeStructures() throws Exception {
+        mockMvc.perform(post(baseUrl())
+                .with(adminToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(feeRequest(
+                        classId, academicYearId,
+                        "Tuition Fee", "TUITION", "Tuition", "1500.00")))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(post(baseUrl())
+                .with(adminToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(feeRequest(
+                        classId, academicYearId,
+                        "Feeding Fee", "FEEDING", "Feeding", "500.00")))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(get(baseUrl() + "/page")
+                .with(adminToken)
+                .param("page", "0")
+                .param("size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.number").value(0));
+
+        mockMvc.perform(get(baseUrl() + "/classes/" + classId + "/page")
+                .with(adminToken)
+                .param("page", "0")
+                .param("size", "10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.content.length()").value(2));
+
+        mockMvc.perform(get(baseUrl() + "/page")
+                .with(adminToken)
+                .param("page", "-1"))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(get(baseUrl() + "/classes/" + classId + "/page")
+                .with(adminToken)
+                .param("size", "0"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void duplicateFeeStructureNameIsRejected() throws Exception {
         String body = feeRequest(
                 classId,

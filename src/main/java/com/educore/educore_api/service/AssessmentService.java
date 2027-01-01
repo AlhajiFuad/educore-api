@@ -5,6 +5,10 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,6 +31,7 @@ public class AssessmentService {
     private final SchoolRepository schoolRepository;
     private final UserRepository userRepository;
     private final GradingBandRepository gradingBandRepository;
+    private final NotificationService notificationService;
 
     public AssessmentService(
             AssessmentRepository assessmentRepository,
@@ -37,7 +42,8 @@ public class AssessmentService {
             SchoolMembershipRepository membershipRepository,
             SchoolRepository schoolRepository,
             UserRepository userRepository,
-            GradingBandRepository gradingBandRepository) {
+            GradingBandRepository gradingBandRepository,
+            NotificationService notificationService) {
 
         this.assessmentRepository = assessmentRepository;
         this.scoreRepository = scoreRepository;
@@ -48,6 +54,7 @@ public class AssessmentService {
         this.schoolRepository = schoolRepository;
         this.userRepository = userRepository;
         this.gradingBandRepository = gradingBandRepository;
+        this.notificationService = notificationService;
     }
 
     @Transactional
@@ -87,6 +94,26 @@ public class AssessmentService {
                 .stream().map(AssessmentResponse::new).toList();
     }
 
+    @Transactional(readOnly = true)
+    public Page<AssessmentResponse> getAllPage(
+            Long schoolId, Long classId, Long requesterId,
+            boolean platformAdmin, int page, int size) {
+
+        SchoolClass schoolClass = getClass(schoolId, classId);
+        authorize(schoolId, requesterId, platformAdmin, schoolClass);
+
+        Pageable pageable = PageRequest.of(
+                Math.max(page, 0),
+                Math.min(Math.max(size, 1), 100),
+                Sort.by(
+                        Sort.Order.desc("assessmentDate"),
+                        Sort.Order.desc("id")));
+
+        return assessmentRepository
+                .findAllByClassSubject_SchoolClass_Id(classId, pageable)
+                .map(AssessmentResponse::new);
+    }
+
     @Transactional
     public AssessmentResponse update(
             Long schoolId, Long classId, Long assessmentId,
@@ -96,7 +123,7 @@ public class AssessmentService {
         SchoolClass schoolClass = getClass(schoolId, classId);
         authorize(schoolId, requesterId, platformAdmin, schoolClass);
 
-        Assessment assessment = findAssessment(assessmentId, classId);
+        Assessment assessment = findAssessmentForUpdate(assessmentId, classId);
         assessment.setTitle(request.title().trim());
         assessment.setDescription(request.description());
         assessment.setAssessmentType(request.assessmentType());
@@ -120,7 +147,15 @@ public class AssessmentService {
             Long requesterId, boolean platformAdmin) {
         SchoolClass schoolClass = getClass(schoolId, classId);
         authorize(schoolId, requesterId, platformAdmin, schoolClass);
-        assessmentRepository.delete(findAssessment(assessmentId, classId));
+        Assessment assessment = findAssessmentForUpdate(assessmentId, classId);
+
+        if (scoreRepository.existsByAssessment_Id(assessmentId)) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "An assessment with recorded student scores cannot be deleted.");
+        }
+
+        assessmentRepository.delete(assessment);
     }
 
     @Transactional
@@ -131,7 +166,7 @@ public class AssessmentService {
 
         SchoolClass schoolClass = getClass(schoolId, classId);
         authorize(schoolId, requesterId, platformAdmin, schoolClass);
-        Assessment assessment = findAssessment(assessmentId, classId);
+        Assessment assessment = findAssessmentForUpdate(assessmentId, classId);
 
         Set<Long> enrollmentIds = new HashSet<>();
         for (AssessmentScoreItemRequest item : request.records()) {
@@ -180,8 +215,19 @@ public class AssessmentService {
                         recorder))
                 .toList();
 
-        return scoreRepository.saveAll(scores).stream()
-                .map(this::toScoreResponse).toList();
+        List<AssessmentScore> savedScores = scoreRepository.saveAll(scores);
+
+        for (AssessmentScore score : savedScores) {
+            StudentProfile student = score.getStudentEnrollment().getStudent();
+            notificationService.notifyStudentAndGuardians(
+                student,
+                NotificationType.ASSESSMENT_RESULT,
+                "Assessment result recorded",
+                score.getAssessment().getTitle() + " result recorded for "
+                    + student.getAdmissionNumber() + ".");
+        }
+
+        return savedScores.stream().map(this::toScoreResponse).toList();
     }
 
     @Transactional(readOnly = true)
@@ -198,6 +244,26 @@ public class AssessmentService {
                 .stream().map(this::toScoreResponse).toList();
     }
 
+    @Transactional(readOnly = true)
+    public Page<AssessmentScoreResponse> getScoresPage(
+            Long schoolId, Long classId, Long assessmentId,
+            Long requesterId, boolean platformAdmin, int page, int size) {
+
+        SchoolClass schoolClass = getClass(schoolId, classId);
+        authorize(schoolId, requesterId, platformAdmin, schoolClass);
+        findAssessment(assessmentId, classId);
+
+        Pageable pageable = PageRequest.of(
+                Math.max(page, 0),
+                Math.min(Math.max(size, 1), 100),
+                Sort.by(
+                        Sort.Order.asc("studentEnrollment.student.admissionNumber"),
+                        Sort.Order.asc("id")));
+
+        return scoreRepository.findAllByAssessment_Id(assessmentId, pageable)
+                .map(this::toScoreResponse);
+    }
+
     @Transactional
     public AssessmentScoreResponse updateScore(
             Long schoolId, Long classId, Long assessmentId, Long scoreId,
@@ -206,7 +272,7 @@ public class AssessmentService {
         SchoolClass schoolClass = getClass(schoolId, classId);
         authorize(schoolId, requesterId, platformAdmin, schoolClass);
 
-        Assessment assessment = findAssessment(assessmentId, classId);
+        Assessment assessment = findAssessmentForUpdate(assessmentId, classId);
         AssessmentScore score = scoreRepository
                 .findByIdAndAssessment_Id(scoreId, assessmentId)
                 .orElseThrow(() -> new ResponseStatusException(
@@ -219,11 +285,28 @@ public class AssessmentService {
         }
 
         score.setScore(request.score());
-        return toScoreResponse(scoreRepository.save(score));
+        AssessmentScore saved = scoreRepository.save(score);
+        StudentProfile student = saved.getStudentEnrollment().getStudent();
+
+        notificationService.notifyStudentAndGuardians(
+            student,
+            NotificationType.ASSESSMENT_RESULT,
+            "Assessment result updated",
+            saved.getAssessment().getTitle() + " result updated for "
+                + student.getAdmissionNumber() + ".");
+
+        return toScoreResponse(saved);
     }
 
     private Assessment findAssessment(Long id, Long classId) {
         return assessmentRepository.findByIdAndClassSubject_SchoolClass_Id(
+                id, classId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Assessment not found in this class."));
+    }
+
+    private Assessment findAssessmentForUpdate(Long id, Long classId) {
+        return assessmentRepository.findByIdAndClassSubject_SchoolClass_IdForUpdate(
                 id, classId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Assessment not found in this class."));

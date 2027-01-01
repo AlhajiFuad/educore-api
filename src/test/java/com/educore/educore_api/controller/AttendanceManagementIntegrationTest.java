@@ -138,6 +138,41 @@ class AttendanceManagementIntegrationTest {
     }
 
     @Test
+    void updatingAttendanceToSameAlertStatusDoesNotCreateDuplicateNotification()
+            throws Exception {
+        String response = recordAttendance("PRESENT");
+
+        Long attendanceId = new tools.jackson.databind.ObjectMapper()
+                .readTree(response).get(0).get("id").asLong();
+
+        String body = """
+                {
+                    "status": "LATE"
+                }
+                """;
+
+        for (int i = 0; i < 2; i++) {
+            mockMvc.perform(put(attendanceUrl + "/" + attendanceId)
+                            .with(userJwt(adminUserId))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status").value("LATE"));
+        }
+
+        Integer count = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*)
+                FROM school_notifications
+                WHERE student_id = (
+                    SELECT student_id FROM student_enrollments WHERE id = ?
+                )
+                AND type = 'ATTENDANCE'
+                """, Integer.class, enrollmentId);
+
+        org.junit.jupiter.api.Assertions.assertEquals(1, count);
+    }
+
+    @Test
     void cannotRecordAttendanceTwiceForSameEnrollmentAndDate()
             throws Exception {
         recordAttendance("PRESENT");
@@ -175,6 +210,49 @@ class AttendanceManagementIntegrationTest {
         mockMvc.perform(get(attendanceUrl)
                         .param("date", "2026-12-28")
                         .with(userJwt(teacherUserId)))
+                .andExpect(status().isForbidden());
+    }
+
+
+    @Test
+    void paginatedAttendanceReturnsMetadataAndEnforcesMaximumPageSize()
+            throws Exception {
+
+        recordAttendance("PRESENT");
+
+        mockMvc.perform(get(attendanceUrl + "/page")
+                .param("date", attendanceDate.toString())
+                .param("page", "0")
+                .param("size", "1")
+                .with(userJwt(adminUserId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.totalPages").value(1))
+                .andExpect(jsonPath("$.size").value(1))
+                .andExpect(jsonPath("$.content[0].status").value("PRESENT"));
+
+        mockMvc.perform(get(attendanceUrl + "/page")
+                .param("date", attendanceDate.toString())
+                .param("page", "0")
+                .param("size", "500")
+                .with(userJwt(adminUserId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.size").value(100));
+    }
+
+    @Test
+    void paginatedAttendanceRequiresClassAuthorization()
+            throws Exception {
+
+        String suffix = UUID.randomUUID().toString();
+        Long outsiderId = createUser(
+                "Outsider " + suffix,
+                "outsider-" + suffix + "@example.com");
+
+        mockMvc.perform(get(attendanceUrl + "/page")
+                .param("date", attendanceDate.toString())
+                .with(userJwt(outsiderId)))
                 .andExpect(status().isForbidden());
     }
 
