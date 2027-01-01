@@ -72,4 +72,6 @@ public interface TimetableEntryRepository
         @Param("startTime") LocalTime startTime,
         @Param("endTime") LocalTime endTime,
         @Param("excludeId") Long excludeId);
+
+boolean existsByClassSubject_Id(Long classSubjectId);
 }

@@ -23,4 +23,6 @@ public interface AcademicTermRepository
 
     boolean existsByAcademicYear_IdAndNameIgnoreCase(
             Long academicYearId, String name);
+
+boolean existsByAcademicYear_Id(Long academicYearId);
 }

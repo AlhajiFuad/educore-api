@@ -26,6 +26,10 @@ public class AcademicStructureService {
     private final AcademicTermRepository termRepository;
     private final SchoolClassRepository classRepository;
     private final TeacherProfileRepository teacherRepository;
+    private final StudentEnrollmentRepository enrollmentRepository;
+    private final FeeStructureRepository feeStructureRepository;
+    private final ClassSubjectRepository classSubjectRepository;
+    private final StudentReportCardRepository reportCardRepository;
 
     public AcademicStructureService(
             SchoolRepository schoolRepository,
@@ -33,13 +37,21 @@ public class AcademicStructureService {
             AcademicYearRepository yearRepository,
             AcademicTermRepository termRepository,
             SchoolClassRepository classRepository,
-            TeacherProfileRepository teacherRepository) {
+            TeacherProfileRepository teacherRepository,
+            StudentEnrollmentRepository enrollmentRepository,
+            FeeStructureRepository feeStructureRepository,
+            ClassSubjectRepository classSubjectRepository,
+            StudentReportCardRepository reportCardRepository) {
         this.schoolRepository = schoolRepository;
         this.membershipRepository = membershipRepository;
         this.yearRepository = yearRepository;
         this.termRepository = termRepository;
         this.classRepository = classRepository;
         this.teacherRepository = teacherRepository;
+        this.enrollmentRepository = enrollmentRepository;
+        this.feeStructureRepository = feeStructureRepository;
+        this.classSubjectRepository = classSubjectRepository;
+        this.reportCardRepository = reportCardRepository;
     }
 
     // ACADEMIC YEARS
@@ -147,6 +159,15 @@ public class AcademicStructureService {
                     "Deactivate the academic year before deleting it.");
         }
 
+        if (termRepository.existsByAcademicYear_Id(yearId)
+                || classRepository.existsByAcademicYear_Id(yearId)
+                || enrollmentRepository.existsByAcademicYear_Id(yearId)
+                || feeStructureRepository.existsByAcademicYear_Id(yearId)) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "An academic year with terms, classes, enrollments or fee structures cannot be deleted.");
+        }
+
         yearRepository.delete(year);
     }
 
@@ -237,6 +258,12 @@ public class AcademicStructureService {
         AcademicTerm term = termRepository
                 .findByIdAndAcademicYear_Id(termId, yearId)
                 .orElseThrow(() -> notFound("Academic term not found."));
+
+        if (reportCardRepository.existsByAcademicTerm_Id(termId)) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "An academic term with report cards cannot be deleted.");
+        }
 
         termRepository.delete(term);
     }
@@ -357,6 +384,16 @@ public class AcademicStructureService {
         authorize(schoolId, userId, platformAdmin);
 
         lockSchool(schoolId);
+        getClass(schoolId, classId);
+
+        if (enrollmentRepository.existsBySchoolClass_Id(classId)
+                || classSubjectRepository.existsBySchoolClass_Id(classId)
+                || feeStructureRepository.existsBySchoolClass_Id(classId)) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "A class with enrollments, subject assignments or fee structures cannot be deleted.");
+        }
+
         classRepository.delete(getClass(schoolId, classId));
     }
 

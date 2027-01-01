@@ -25,4 +25,8 @@ public interface ClassSubjectRepository
         Long id, Long classId);
 
     void deleteByIdAndSchoolClass_Id(Long id, Long classId);
+
+boolean existsBySubject_Id(Long subjectId);
+
+boolean existsBySchoolClass_Id(Long classId);
 }

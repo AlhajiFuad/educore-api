@@ -38,4 +38,6 @@ public interface AssessmentScoreRepository
 
     boolean existsByAssessment_IdAndStudentEnrollment_Id(
             Long assessmentId, Long enrollmentId);
+
+boolean existsByAssessment_Id(Long assessmentId);
 }

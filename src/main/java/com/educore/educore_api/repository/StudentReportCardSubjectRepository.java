@@ -13,4 +13,6 @@ public interface StudentReportCardSubjectRepository
     findAllByReportCard_IdOrderBySubjectNameSnapshotAsc(Long reportCardId);
 
     void deleteAllByReportCard_Id(Long reportCardId);
+
+boolean existsBySubject_Id(Long subjectId);
 }

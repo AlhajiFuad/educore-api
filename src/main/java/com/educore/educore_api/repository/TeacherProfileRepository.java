@@ -3,23 +3,36 @@ package com.educore.educore_api.repository;
 import java.util.List;
 import java.util.Optional;
 
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import com.educore.educore_api.entity.TeacherProfile;
+
+import jakarta.persistence.LockModeType;
 
 public interface TeacherProfileRepository
         extends JpaRepository<TeacherProfile, Long> {
 
+    boolean existsByMembership_Id(Long membershipId);
+
     List<TeacherProfile> findAllByMembership_School_Id(Long schoolId);
 
-    Page<TeacherProfile> findAllByMembership_School_Id(
-            Long schoolId, Pageable pageable);
+    org.springframework.data.domain.Page<TeacherProfile> findAllByMembership_School_Id(
+            Long schoolId, org.springframework.data.domain.Pageable pageable);
 
     Optional<TeacherProfile> findByIdAndMembership_School_Id(
-            Long id,
-            Long schoolId);
+            Long teacherId, Long schoolId);
 
-    boolean existsByMembership_Id(Long membershipId);
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT teacher
+            FROM TeacherProfile teacher
+            WHERE teacher.id = :teacherId
+              AND teacher.membership.school.id = :schoolId
+            """)
+    Optional<TeacherProfile> findByIdAndMembership_School_IdForUpdate(
+            @Param("teacherId") Long teacherId,
+            @Param("schoolId") Long schoolId);
 }

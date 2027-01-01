@@ -264,6 +264,55 @@ class StudentManagementIntegrationTest {
                 .andExpect(status().isConflict());
     }
 
+    @Test
+    void administratorCanDeleteStudentWithoutEnrollmentHistory() throws Exception {
+        Long profileId = createStudent("STU-DELETE-001");
+
+        mockMvc.perform(delete(studentsUrl() + "/" + profileId)
+                .with(userJwt(adminId)))
+                .andExpect(status().isNoContent());
+
+        Integer remainingProfiles = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM student_profiles WHERE id = ?",
+                Integer.class,
+                profileId);
+
+        org.junit.jupiter.api.Assertions.assertEquals(0, remainingProfiles);
+    }
+
+    @Test
+    void studentWithEnrollmentHistoryCannotBeDeleted() throws Exception {
+        Long profileId = createStudent("STU-DELETE-002");
+
+        mockMvc.perform(post(studentsUrl() + "/" + profileId + "/enrollments")
+                .with(userJwt(adminId))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {
+                            "academicYearId": %d,
+                            "classId": %d
+                        }
+                        """.formatted(academicYearId, classId)))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(delete(studentsUrl() + "/" + profileId)
+                .with(userJwt(adminId)))
+                .andExpect(status().isConflict());
+
+        Integer remainingProfiles = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM student_profiles WHERE id = ?",
+                Integer.class,
+                profileId);
+
+        Integer remainingEnrollments = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM student_enrollments WHERE student_id = ?",
+                Integer.class,
+                profileId);
+
+        org.junit.jupiter.api.Assertions.assertEquals(1, remainingProfiles);
+        org.junit.jupiter.api.Assertions.assertEquals(1, remainingEnrollments);
+    }
+
     private Long createStudent(String admissionNumber) throws Exception {
         String response = mockMvc.perform(post(studentsUrl())
                 .with(userJwt(adminId))

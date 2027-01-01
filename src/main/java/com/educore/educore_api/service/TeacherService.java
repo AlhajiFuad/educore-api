@@ -48,11 +48,11 @@ public class TeacherService {
             boolean platformAdmin,
             CreateTeacherRequest request) {
 
-        School school = getActiveSchool(schoolId);
+        School school = getActiveSchoolForUpdate(schoolId);
         authorize(schoolId, requesterId, platformAdmin);
 
         SchoolMembership membership = membershipRepository
-                .findByIdAndSchool_Id(request.membershipId(), schoolId)
+                .findByIdAndSchoolIdForUpdate(request.membershipId(), schoolId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
                         "Teacher membership not found in this school."));
@@ -137,7 +137,7 @@ public class TeacherService {
         getActiveSchool(schoolId);
         authorize(schoolId, requesterId, platformAdmin);
 
-        TeacherProfile profile = findTeacher(teacherId, schoolId);
+        TeacherProfile profile = lockTeacher(teacherId, schoolId);
 
         profile.setEmployeeNumber(request.employeeNumber());
         profile.setQualification(request.qualification());
@@ -157,7 +157,15 @@ public class TeacherService {
         getActiveSchool(schoolId);
         authorize(schoolId, requesterId, platformAdmin);
 
-        teacherRepository.delete(findTeacher(teacherId, schoolId));
+        teacherRepository.delete(lockTeacher(teacherId, schoolId));
+    }
+
+    private TeacherProfile lockTeacher(Long teacherId, Long schoolId) {
+        return teacherRepository.findByIdAndMembership_School_IdForUpdate(
+                teacherId, schoolId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Teacher profile not found in this school."));
     }
 
     private TeacherProfile findTeacher(Long teacherId, Long schoolId) {
@@ -167,6 +175,18 @@ public class TeacherService {
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
                         "Teacher profile not found in this school."));
+    }
+
+    private School getActiveSchoolForUpdate(Long schoolId) {
+        School school = schoolRepository.findByIdForUpdate(schoolId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "School not found."));
+
+        if (school.getOnboardingStatus() != SchoolOnboardingStatus.ACTIVE) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "This school is not active.");
+        }
+        return school;
     }
 
     private School getActiveSchool(Long schoolId) {

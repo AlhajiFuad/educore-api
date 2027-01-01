@@ -38,4 +38,6 @@ public interface StudentReportCardRepository
     Optional<StudentReportCard>
     findByIdAndStudentEnrollment_Student_IdAndSchool_IdAndStatus(
             Long id, Long studentId, Long schoolId, ReportCardStatus status);
+
+boolean existsByAcademicTerm_Id(Long academicTermId);
 }

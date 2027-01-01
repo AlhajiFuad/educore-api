@@ -33,4 +33,8 @@ public interface FeeStructureRepository
 
     boolean existsBySchoolClass_IdAndAcademicYear_IdAndNameIgnoreCaseAndIdNot(
         Long classId, Long academicYearId, String name, Long id);
+
+boolean existsByAcademicYear_Id(Long academicYearId);
+
+boolean existsBySchoolClass_Id(Long classId);
 }

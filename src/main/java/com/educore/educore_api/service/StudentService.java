@@ -46,11 +46,11 @@ public class StudentService {
             Long schoolId, Long requesterId, boolean platformAdmin,
             CreateStudentRequest request) {
 
-        School school = getActiveSchool(schoolId);
+        School school = getActiveSchoolForUpdate(schoolId);
         authorize(schoolId, requesterId, platformAdmin);
 
         SchoolMembership membership = membershipRepository
-                .findByIdAndSchool_Id(request.membershipId(), schoolId)
+                .findByIdAndSchoolIdForUpdate(request.membershipId(), schoolId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Student membership not found in this school."));
 
@@ -146,7 +146,16 @@ public class StudentService {
             Long schoolId, Long studentId, Long requesterId, boolean platformAdmin) {
         getActiveSchool(schoolId);
         authorize(schoolId, requesterId, platformAdmin);
-        studentRepository.delete(findStudent(studentId, schoolId));
+
+        StudentProfile student = lockStudentForEnrollment(studentId, schoolId);
+
+        if (enrollmentRepository.existsByStudent_Id(studentId)) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "A student with enrollment history cannot be deleted.");
+        }
+
+        studentRepository.delete(student);
     }
 
     @Transactional
@@ -156,7 +165,7 @@ public class StudentService {
         getActiveSchool(schoolId);
         authorize(schoolId, requesterId, platformAdmin);
 
-        StudentProfile student = findStudent(studentId, schoolId);
+        StudentProfile student = lockStudentForEnrollment(studentId, schoolId);
 
         AcademicYear year = academicYearRepository
                 .findByIdAndSchool_Id(request.academicYearId(), schoolId)
@@ -236,7 +245,7 @@ public class StudentService {
             UpdateStudentEnrollmentStatusRequest request) {
         getActiveSchool(schoolId);
         authorize(schoolId, requesterId, platformAdmin);
-        findStudent(studentId, schoolId);
+        lockStudentForEnrollment(studentId, schoolId);
 
         StudentEnrollment enrollment = enrollmentRepository
                 .findByIdAndStudent_Id(enrollmentId, studentId)
@@ -257,10 +266,28 @@ public class StudentService {
         return new StudentEnrollmentResponse(enrollmentRepository.save(enrollment));
     }
 
+    private StudentProfile lockStudentForEnrollment(Long studentId, Long schoolId) {
+        return studentRepository.findByIdAndSchool_IdForUpdate(studentId, schoolId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Student not found in this school."));
+    }
+
     private StudentProfile findStudent(Long studentId, Long schoolId) {
         return studentRepository.findByIdAndSchool_Id(studentId, schoolId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Student not found in this school."));
+    }
+
+    private School getActiveSchoolForUpdate(Long schoolId) {
+        School school = schoolRepository.findByIdForUpdate(schoolId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "School not found."));
+
+        if (school.getOnboardingStatus() != SchoolOnboardingStatus.ACTIVE) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "This school is not active.");
+        }
+        return school;
     }
 
     private School getActiveSchool(Long schoolId) {

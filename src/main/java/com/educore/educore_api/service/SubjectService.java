@@ -25,18 +25,27 @@ public class SubjectService {
     private final SchoolRepository schoolRepository;
     private final SchoolMembershipRepository membershipRepository;
     private final SchoolClassRepository classRepository;
+    private final AssessmentRepository assessmentRepository;
+    private final TimetableEntryRepository timetableRepository;
+    private final StudentReportCardSubjectRepository reportCardSubjectRepository;
 
     public SubjectService(
             SubjectRepository subjectRepository,
             ClassSubjectRepository classSubjectRepository,
             SchoolRepository schoolRepository,
             SchoolMembershipRepository membershipRepository,
-            SchoolClassRepository classRepository) {
+            SchoolClassRepository classRepository,
+            AssessmentRepository assessmentRepository,
+            TimetableEntryRepository timetableRepository,
+            StudentReportCardSubjectRepository reportCardSubjectRepository) {
         this.subjectRepository = subjectRepository;
         this.classSubjectRepository = classSubjectRepository;
         this.schoolRepository = schoolRepository;
         this.membershipRepository = membershipRepository;
         this.classRepository = classRepository;
+        this.assessmentRepository = assessmentRepository;
+        this.timetableRepository = timetableRepository;
+        this.reportCardSubjectRepository = reportCardSubjectRepository;
     }
 
     @Transactional
@@ -166,7 +175,16 @@ public class SubjectService {
         getActiveSchool(schoolId);
         authorize(schoolId, requesterId, platformAdmin);
 
-        subjectRepository.delete(findSubject(subjectId, schoolId));
+        Subject subject = findSubject(subjectId, schoolId);
+
+        if (classSubjectRepository.existsBySubject_Id(subjectId)
+                || reportCardSubjectRepository.existsBySubject_Id(subjectId)) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "A subject assigned to classes or referenced by report cards cannot be deleted.");
+        }
+
+        subjectRepository.delete(subject);
     }
 
     @Transactional
@@ -231,6 +249,15 @@ public class SubjectService {
             .findByIdAndSchoolClass_Id(assignmentId, classId)
             .orElseThrow(() -> new ResponseStatusException(
                 HttpStatus.NOT_FOUND, "Class subject assignment not found."));
+
+        Long classSubjectId = assignment.getId();
+
+        if (assessmentRepository.existsByClassSubject_Id(classSubjectId)
+                || timetableRepository.existsByClassSubject_Id(classSubjectId)) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "A class subject with assessments or timetable entries cannot be removed.");
+        }
 
         classSubjectRepository.delete(assignment);
     }

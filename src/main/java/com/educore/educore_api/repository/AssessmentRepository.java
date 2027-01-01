@@ -42,4 +42,6 @@ public interface AssessmentRepository
 
         Page<Assessment> findAllByClassSubject_SchoolClass_Id(
                         Long classId, Pageable pageable);
+
+boolean existsByClassSubject_Id(Long classSubjectId);
 }

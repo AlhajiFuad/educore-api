@@ -39,4 +39,6 @@ public interface SchoolClassRepository
         List<SchoolClass> findAllBySchool_IdOrderByLevelAscNameAsc(Long schoolId);
 
         Page<SchoolClass> findAllBySchool_Id(Long schoolId, Pageable pageable);
+
+boolean existsByAcademicYear_Id(Long academicYearId);
 }

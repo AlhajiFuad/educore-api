@@ -147,7 +147,15 @@ public class AssessmentService {
             Long requesterId, boolean platformAdmin) {
         SchoolClass schoolClass = getClass(schoolId, classId);
         authorize(schoolId, requesterId, platformAdmin, schoolClass);
-        assessmentRepository.delete(findAssessmentForUpdate(assessmentId, classId));
+        Assessment assessment = findAssessmentForUpdate(assessmentId, classId);
+
+        if (scoreRepository.existsByAssessment_Id(assessmentId)) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "An assessment with recorded student scores cannot be deleted.");
+        }
+
+        assessmentRepository.delete(assessment);
     }
 
     @Transactional
