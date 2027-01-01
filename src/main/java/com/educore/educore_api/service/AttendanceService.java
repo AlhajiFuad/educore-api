@@ -57,7 +57,10 @@ public class AttendanceService {
             BulkAttendanceRequest request) {
 
         getActiveSchool(schoolId);
-        SchoolClass schoolClass = findClass(schoolId, classId);
+        SchoolClass schoolClass = classRepository
+            .findByIdAndSchool_IdForUpdate(classId, schoolId)
+            .orElseThrow(() -> new ResponseStatusException(
+                HttpStatus.NOT_FOUND, "Class not found in this school."));
         authorize(schoolId, requesterId, platformAdmin, schoolClass);
 
         Set<Long> enrollmentIds = new HashSet<>();
@@ -178,7 +181,10 @@ public class AttendanceService {
             UpdateAttendanceRequest request) {
 
         getActiveSchool(schoolId);
-        SchoolClass schoolClass = findClass(schoolId, classId);
+        SchoolClass schoolClass = classRepository
+            .findByIdAndSchool_IdForUpdate(classId, schoolId)
+            .orElseThrow(() -> new ResponseStatusException(
+                HttpStatus.NOT_FOUND, "Class not found in this school."));
         authorize(schoolId, requesterId, platformAdmin, schoolClass);
 
         AttendanceRecord record = attendanceRepository

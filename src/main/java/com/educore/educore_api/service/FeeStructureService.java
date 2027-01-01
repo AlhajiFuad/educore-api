@@ -50,7 +50,7 @@ public class FeeStructureService {
         authorize(schoolId, requesterId, platformAdmin);
 
         SchoolClass schoolClass = classRepository
-            .findByIdAndSchool_Id(request.classId(), schoolId)
+            .findByIdAndSchool_IdForUpdate(request.classId(), schoolId)
             .orElseThrow(() -> new ResponseStatusException(
                 HttpStatus.NOT_FOUND, "Class not found in this school."));
 
@@ -210,6 +210,11 @@ public class FeeStructureService {
                 "A fee structure cannot be moved to another class or academic year.");
         }
 
+        classRepository.findByIdAndSchool_IdForUpdate(
+                request.classId(), schoolId)
+            .orElseThrow(() -> new ResponseStatusException(
+                HttpStatus.NOT_FOUND, "Class not found in this school."));
+
         if (repository
                 .existsBySchoolClass_IdAndAcademicYear_IdAndNameIgnoreCaseAndIdNot(
                     request.classId(),
@@ -245,6 +250,11 @@ public class FeeStructureService {
         FeeStructure fee = repository.findByIdAndSchool_Id(feeId, schoolId)
             .orElseThrow(() -> new ResponseStatusException(
                 HttpStatus.NOT_FOUND, "Fee structure not found."));
+
+        classRepository.findByIdAndSchool_IdForUpdate(
+                fee.getSchoolClass().getId(), schoolId)
+            .orElseThrow(() -> new ResponseStatusException(
+                HttpStatus.NOT_FOUND, "Class not found in this school."));
 
         repository.delete(fee);
     }

@@ -49,6 +49,7 @@ public class TimetableService {
             Long schoolId, Long classId, Long requesterId,
             boolean platformAdmin, CreateTimetableEntryRequest request) {
 
+        lockSchool(schoolId);
         SchoolClass schoolClass = getAuthorizedClass(
             schoolId, classId, requesterId, platformAdmin);
 
@@ -116,6 +117,7 @@ public class TimetableService {
             Long schoolId, Long classId, Long entryId, Long requesterId,
             boolean platformAdmin, UpdateTimetableEntryRequest request) {
 
+        lockSchool(schoolId);
         getAuthorizedClass(schoolId, classId, requesterId, platformAdmin);
 
         TimetableEntry entry = timetableRepository
@@ -147,6 +149,7 @@ public class TimetableService {
             Long schoolId, Long classId, Long entryId, Long requesterId,
             boolean platformAdmin) {
 
+        lockSchool(schoolId);
         getAuthorizedClass(schoolId, classId, requesterId, platformAdmin);
 
         TimetableEntry entry = timetableRepository
@@ -252,4 +255,11 @@ public class TimetableService {
     private String normalizeRoom(String room) {
         return room == null || room.isBlank() ? null : room.trim();
     }
+
+    private void lockSchool(Long schoolId) {
+        schoolRepository.findByIdForUpdate(schoolId)
+            .orElseThrow(() -> new ResponseStatusException(
+                HttpStatus.NOT_FOUND, "School not found."));
+    }
+
 }

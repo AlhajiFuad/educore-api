@@ -44,6 +44,7 @@ public class SubjectService {
             Long schoolId, Long requesterId, boolean platformAdmin,
             CreateSubjectRequest request) {
 
+        lockSchool(schoolId);
         School school = getActiveSchool(schoolId);
         authorize(schoolId, requesterId, platformAdmin);
 
@@ -129,6 +130,7 @@ public class SubjectService {
             Long schoolId, Long subjectId, Long requesterId,
             boolean platformAdmin, UpdateSubjectRequest request) {
 
+        lockSchool(schoolId);
         getActiveSchool(schoolId);
         authorize(schoolId, requesterId, platformAdmin);
 
@@ -160,6 +162,7 @@ public class SubjectService {
             Long schoolId, Long subjectId,
             Long requesterId, boolean platformAdmin) {
 
+        lockSchool(schoolId);
         getActiveSchool(schoolId);
         authorize(schoolId, requesterId, platformAdmin);
 
@@ -230,6 +233,12 @@ public class SubjectService {
                 HttpStatus.NOT_FOUND, "Class subject assignment not found."));
 
         classSubjectRepository.delete(assignment);
+    }
+
+    private void lockSchool(Long schoolId) {
+        schoolRepository.findByIdForUpdate(schoolId)
+            .orElseThrow(() -> new ResponseStatusException(
+                HttpStatus.NOT_FOUND, "School not found."));
     }
 
     private Subject findSubject(Long subjectId, Long schoolId) {
