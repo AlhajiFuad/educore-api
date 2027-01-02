@@ -133,7 +133,8 @@ public class NotificationService {
         School school = student.getSchool();
         SchoolMembership studentMembership = student.getMembership();
 
-        if (studentMembership.getStatus() == MembershipStatus.ACTIVE
+        if (studentMembership != null
+                && studentMembership.getStatus() == MembershipStatus.ACTIVE
                 && studentMembership.getRole() == SchoolRole.STUDENT) {
             create(school, studentMembership, student, type, title, message);
         }
@@ -169,12 +170,7 @@ public class NotificationService {
                 schoolId);
 
         for (StudentProfile student : students) {
-            SchoolMembership studentMembership = student.getMembership();
-
-            if (studentMembership.getStatus() == MembershipStatus.ACTIVE
-                    && studentMembership.getRole() == SchoolRole.STUDENT) {
-                notifyStudentAndGuardians(student, type, title, message);
-            }
+            notifyStudentAndGuardians(student, type, title, message);
         }
     }
 
@@ -228,7 +224,8 @@ public class NotificationService {
         for (StudentProfile student : students) {
             SchoolMembership studentMembership = student.getMembership();
 
-            if (studentMembership.getStatus() == MembershipStatus.ACTIVE
+            if (studentMembership != null
+                    && studentMembership.getStatus() == MembershipStatus.ACTIVE
                     && studentMembership.getRole() == SchoolRole.STUDENT
                     && createAnnouncementIfAbsent(
                         school, studentMembership, student,
@@ -341,7 +338,8 @@ public class NotificationService {
 
             SchoolMembership studentMembership = student.getMembership();
 
-            if (studentMembership.getStatus() == MembershipStatus.ACTIVE
+            if (studentMembership != null
+                    && studentMembership.getStatus() == MembershipStatus.ACTIVE
                     && studentMembership.getRole() == SchoolRole.STUDENT
                     && createFeeReminderIfAbsent(
                         school, studentMembership, student,

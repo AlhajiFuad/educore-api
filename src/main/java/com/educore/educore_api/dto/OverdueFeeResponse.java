@@ -32,8 +32,7 @@ public record OverdueFeeResponse(
                 assignment.getId(),
                 assignment.getEnrollment().getStudent().getId(),
                 assignment.getEnrollment().getStudent().getAdmissionNumber(),
-                assignment.getEnrollment().getStudent().getMembership()
-                        .getUser().getFullName(),
+                assignment.getEnrollment().getStudent().getFullName(),
                 assignment.getEnrollment().getSchoolClass().getId(),
                 assignment.getEnrollment().getSchoolClass().getName(),
                 assignment.getEnrollment().getAcademicYear().getId(),

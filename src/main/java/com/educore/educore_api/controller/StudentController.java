@@ -36,6 +36,16 @@ public class StudentController {
                         schoolId, getUserId(jwt), isPlatformAdmin(jwt), request));
     }
 
+    @PostMapping("/register")
+    public ResponseEntity<StudentResponse> registerStudent(
+            @PathVariable Long schoolId,
+            @Valid @RequestBody RegisterStudentRequest request,
+            @AuthenticationPrincipal Jwt jwt) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(
+                studentService.registerStudent(
+                        schoolId, getUserId(jwt), isPlatformAdmin(jwt), request));
+    }
+
     @GetMapping
     public ResponseEntity<List<StudentResponse>> getStudents(
             @PathVariable Long schoolId,

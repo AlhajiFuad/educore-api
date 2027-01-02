@@ -16,8 +16,11 @@ public class StudentProfile {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @OneToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "membership_id", nullable = false, unique = true)
+    @Column(name = "full_name", nullable = false, length = 150)
+    private String fullName;
+
+    @OneToOne(fetch = FetchType.LAZY, optional = true)
+    @JoinColumn(name = "membership_id", nullable = true, unique = true)
     private SchoolMembership membership;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -66,6 +69,28 @@ public class StudentProfile {
             String guardianEmail,
             String address) {
         this.membership = membership;
+        this.fullName = membership.getUser().getFullName();
+        this.school = school;
+        this.admissionNumber = admissionNumber;
+        this.dateOfBirth = dateOfBirth;
+        this.gender = gender;
+        this.guardianName = guardianName;
+        this.guardianPhone = guardianPhone;
+        this.guardianEmail = guardianEmail;
+        this.address = address;
+    }
+
+    public StudentProfile(
+            String fullName,
+            School school,
+            String admissionNumber,
+            LocalDate dateOfBirth,
+            String gender,
+            String guardianName,
+            String guardianPhone,
+            String guardianEmail,
+            String address) {
+        this.fullName = fullName;
         this.school = school;
         this.admissionNumber = admissionNumber;
         this.dateOfBirth = dateOfBirth;
@@ -77,6 +102,7 @@ public class StudentProfile {
     }
 
     public Long getId() { return id; }
+    public String getFullName() { return fullName; }
     public SchoolMembership getMembership() { return membership; }
     public School getSchool() { return school; }
     public String getAdmissionNumber() { return admissionNumber; }
@@ -89,6 +115,7 @@ public class StudentProfile {
     public LocalDateTime getCreatedAt() { return createdAt; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }
 
+    public void setFullName(String value) { this.fullName = value; }
     public void setAdmissionNumber(String value) { this.admissionNumber = value; }
     public void setDateOfBirth(LocalDate value) { this.dateOfBirth = value; }
     public void setGender(String value) { this.gender = value; }

@@ -27,7 +27,7 @@ public record AssessmentScoreResponse(
             result.getStudentEnrollment().getStudent().getId(),
             result.getStudentEnrollment().getStudent().getAdmissionNumber(),
             result.getStudentEnrollment().getStudent()
-                .getMembership().getUser().getFullName(),
+                .getFullName(),
             result.getScore(),
             result.getAssessment().getMaxScore(),
             result.getScore()

@@ -41,7 +41,7 @@ public record ReportCardResponse(
             reportCard.getSchool().getId(),
             reportCard.getStudentEnrollment().getStudent().getId(),
             reportCard.getStudentEnrollment().getStudent()
-                .getMembership().getUser().getFullName(),
+                .getFullName(),
             reportCard.getStudentEnrollment().getStudent().getAdmissionNumber(),
             reportCard.getStudentEnrollment().getId(),
             reportCard.getAcademicTerm().getAcademicYear().getId(),

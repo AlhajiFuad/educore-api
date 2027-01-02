@@ -3,6 +3,7 @@ package com.educore.educore_api.dto;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
+import com.educore.educore_api.entity.SchoolMembership;
 import com.educore.educore_api.entity.StudentProfile;
 
 public record StudentResponse(
@@ -24,10 +25,10 @@ public record StudentResponse(
     public StudentResponse(StudentProfile student) {
         this(
                 student.getId(),
-                student.getMembership().getId(),
-                student.getMembership().getUser().getId(),
-                student.getMembership().getUser().getFullName(),
-                student.getMembership().getUser().getEmail(),
+                student.getMembership() == null ? null : student.getMembership().getId(),
+                student.getMembership() == null ? null : student.getMembership().getUser().getId(),
+                student.getFullName(),
+                student.getMembership() == null ? null : student.getMembership().getUser().getEmail(),
                 student.getAdmissionNumber(),
                 student.getDateOfBirth(),
                 student.getGender(),

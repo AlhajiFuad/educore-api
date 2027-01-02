@@ -24,7 +24,7 @@ public record AttendanceResponse(
             record.getStudentEnrollment().getStudent().getId(),
             record.getStudentEnrollment().getStudent().getAdmissionNumber(),
             record.getStudentEnrollment().getStudent()
-                .getMembership().getUser().getFullName(),
+                .getFullName(),
             record.getStudentEnrollment().getSchoolClass().getId(),
             record.getStudentEnrollment().getSchoolClass().getName(),
             record.getAttendanceDate(),

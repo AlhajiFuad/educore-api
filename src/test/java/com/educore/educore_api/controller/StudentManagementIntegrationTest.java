@@ -91,6 +91,49 @@ class StudentManagementIntegrationTest {
     }
 
     @Test
+    void administratorCanRegisterStudentWithoutLoginAccount() throws Exception {
+        mockMvc.perform(post(studentsUrl() + "/register")
+                .with(userJwt(adminId))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {
+                            "fullName": "Accountless Student",
+                            "admissionNumber": "ACC-001",
+                            "gender": "Female",
+                            "guardianName": "Parent Guardian",
+                            "guardianPhone": "0241234567"
+                        }
+                        """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.fullName").value("Accountless Student"))
+                .andExpect(jsonPath("$.admissionNumber").value("ACC-001"));
+
+        Integer accountlessCount = jdbcTemplate.queryForObject(
+                """
+                SELECT COUNT(*)
+                FROM student_profiles
+                WHERE school_id = ?
+                  AND admission_number = 'ACC-001'
+                  AND membership_id IS NULL
+                """,
+                Integer.class,
+                schoolId);
+
+        org.junit.jupiter.api.Assertions.assertEquals(1, accountlessCount);
+
+        mockMvc.perform(post(studentsUrl() + "/register")
+                .with(userJwt(adminId))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {
+                            "fullName": "Duplicate Student",
+                            "admissionNumber": "acc-001"
+                        }
+                        """))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
     void administratorCanCreateListAndEnrollStudent() throws Exception {
         String response = mockMvc.perform(post(studentsUrl())
                 .with(userJwt(adminId))

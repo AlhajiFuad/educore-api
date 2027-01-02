@@ -82,6 +82,29 @@ public class StudentService {
         return new StudentResponse(studentRepository.save(student));
     }
 
+    @Transactional
+    public StudentResponse registerStudent(
+            Long schoolId, Long requesterId, boolean platformAdmin,
+            RegisterStudentRequest request) {
+
+        School school = getActiveSchoolForUpdate(schoolId);
+        authorize(schoolId, requesterId, platformAdmin);
+
+        if (studentRepository.existsBySchool_IdAndAdmissionNumberIgnoreCaseAndIdNot(
+                schoolId, request.admissionNumber(), -1L)) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "That admission number is already in use.");
+        }
+
+        StudentProfile student = new StudentProfile(
+                request.fullName().trim(), school, request.admissionNumber().trim(),
+                request.dateOfBirth(), request.gender(),
+                request.guardianName(), request.guardianPhone(),
+                request.guardianEmail(), request.address());
+
+        return new StudentResponse(studentRepository.save(student));
+    }
+
     @Transactional(readOnly = true)
     public List<StudentResponse> getStudents(
             Long schoolId, Long requesterId, boolean platformAdmin) {
